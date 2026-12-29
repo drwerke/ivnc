@@ -1,0 +1,16 @@
+Upstream: https://github.com/LibVNC/libvncserver/commit/5ea5fc30e9093154d2d22a1f6316867f0fedaf7f
+Subject: libvncserver: bail out of update sending if client state RFB_SHUTDOWN
+
+diff --git a/src/libvncserver/rfbserver.c b/src/libvncserver/rfbserver.c
+index 22af22d7..5cb42654 100644
+--- a/src/libvncserver/rfbserver.c
++++ b/src/libvncserver/rfbserver.c
+@@ -3976,7 +3976,7 @@ rfbSendExtDesktopSize(rfbClientPtr cl,
+ rfbBool
+ rfbSendUpdateBuf(rfbClientPtr cl)
+ {
+-    if(cl->sock<0)
++    if(cl->sock<0 || cl->state == RFB_SHUTDOWN)
+       return FALSE;
+ 
+     if (rfbWriteExact(cl, cl->updateBuf, cl->ublen) < 0) {

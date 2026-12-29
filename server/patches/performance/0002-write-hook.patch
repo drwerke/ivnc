@@ -1,0 +1,61 @@
+Subject: let the server read input while an update is being written
+Adds rfbWriteHook and makes rfbCloseClient harmless the second time.
+
+diff --git a/src/libvncserver/sockets.c b/src/libvncserver/sockets.c
+index 6c87a2a..ff2b487 100644
+--- a/src/libvncserver/sockets.c
++++ b/src/libvncserver/sockets.c
+@@ -550,6 +550,11 @@ rfbCloseClient(rfbClientPtr cl)
+ #endif
+     rfbExtensionData* extension;
+ 
++    /* it can now be reached twice: from a message served during a write and
++     * from the failure of that write */
++    if (cl->sock == RFB_INVALID_SOCKET)
++        return;
++
+     for(extension=cl->extensions; extension; extension=extension->next)
+         if(extension->extension->close) {
+ 	    extension->extension->close(cl, extension->data);
+@@ -847,6 +852,11 @@ rfbPeekExactTimeout(rfbClientPtr cl, char* buf, int len, int timeout)
+  * ETIMEDOUT if it timed out).
+  */
+ 
++/* Called before every write (blocked 0) and, when the socket is full, to wait
++ * until it can be written again (blocked 1) while the input is still served.
++ * Returns -1 to give up. */
++int (*rfbWriteHook)(rfbClientPtr cl, int blocked) = NULL;
++
+ int
+ rfbWriteExact(rfbClientPtr cl,
+               const char *buf,
+@@ -896,6 +906,13 @@ rfbWriteExact(rfbClientPtr cl,
+ 
+     LOCK(cl->outputMutex);
+     while (len > 0) {
++        if (rfbWriteHook && sock != RFB_INVALID_SOCKET) {
++            if (rfbWriteHook(cl, 0) < 0) {
++                errno = ETIMEDOUT;
++                return -1;
++            }
++            sock = cl->sock;    /* serving the input may have closed it */
++        }
+         if(sock == RFB_INVALID_SOCKET) {
+             errno = EBADF;
+             return -1;
+@@ -930,6 +947,15 @@ rfbWriteExact(rfbClientPtr cl,
+                 return n;
+             }
+ 
++            if (rfbWriteHook) {
++                if (rfbWriteHook(cl, 1) < 0) {
++                    errno = ETIMEDOUT;
++                    return -1;
++                }
++                sock = cl->sock;
++                continue;
++            }
++
+             /* Retry every 5 seconds until we exceed timeout.  We
+                need to do this because select doesn't necessarily return
+                immediately when the other end has gone away */

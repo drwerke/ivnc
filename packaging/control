@@ -1,0 +1,11 @@
+Package: io.github.drwerke.ivnc
+Name: iVNC
+Version: 0.1.2
+Architecture: iphoneos-arm
+Section: Networking
+Depends: firmware (>= 6.0), firmware (<< 7.0), preferenceloader
+Maintainer: drwerke <370680006+drwerke@users.noreply.github.com>
+Author: drwerke
+Installed-Size: 532
+Description: VNC server for iOS 6 with a page in Settings
+ See and control the device from a VNC viewer. Provided as-is, without warranty.

@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>Label</key>
+	<string>io.github.drwerke.ivnc</string>
+	<key>UserName</key>
+	<string>mobile</string>
+	<key>ProgramArguments</key>
+	<array>
+		<string>/usr/libexec/ivncd</string>
+		<string>--config</string>
+		<string>/var/mobile/Library/Preferences/io.github.drwerke.ivnc.plist</string>
+	</array>
+	<!-- at boot; with Enabled=NO the server exits with 0 at once -->
+	<key>RunAtLoad</key>
+	<true/>
+	<!-- the preferences are replaced by rename, the trigger is rewritten in
+	     place: either one starts a server that is not running -->
+	<key>WatchPaths</key>
+	<array>
+		<string>/var/mobile/Library/Preferences/io.github.drwerke.ivnc.plist</string>
+		<string>/var/mobile/Library/ivnc/trigger</string>
+	</array>
+	<!-- the default of 10 s would delay a quick off and on -->
+	<key>ThrottleInterval</key>
+	<integer>5</integer>
+	<!-- the animations of iOS leave it almost no processor time otherwise:
+	     4 frames per second against 6 on a 3GS while pages scroll -->
+	<key>Nice</key>
+	<integer>-20</integer>
+	<!-- no KeepAlive: a server without a password or with a busy port would
+	     be restarted for ever -->
+</dict>
+</plist>

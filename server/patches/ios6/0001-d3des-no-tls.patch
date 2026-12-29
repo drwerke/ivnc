@@ -1,0 +1,18 @@
+iOS 6 (armv7) build: no __thread.
+
+diff --git a/src/common/d3des.c b/src/common/d3des.c
+index e76ece7..b0aa5c8 100644
+--- a/src/common/d3des.c
++++ b/src/common/d3des.c
+@@ -28,7 +28,10 @@
+ 
+ #include "d3des.h"
+ 
+-#if defined(__GNUC__)
++#if defined(__APPLE__) && defined(__arm__)
++/* no thread-local storage before iOS 8 on armv7; the server is single threaded */
++#define TLS
++#elif defined(__GNUC__)
+ #define TLS __thread
+ #elif defined(_MSC_VER)
+ #define TLS __declspec(thread)

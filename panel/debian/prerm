@@ -1,0 +1,11 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Stops the server. Preferences and password stay on upgrade and on removal.
+job=/Library/LaunchDaemons/io.github.drwerke.ivnc.plist
+
+case "$1" in
+remove|upgrade|deconfigure)
+    [ -f "$job" ] && launchctl unload "$job" 2>/dev/null
+    ;;
+esac
+exit 0

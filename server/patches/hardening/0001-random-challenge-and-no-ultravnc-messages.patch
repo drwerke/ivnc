@@ -1,0 +1,62 @@
+iVNC hardening, not upstream.
+- VNC authentication challenges came from random() seeded with time and pid.
+- UltraVNC/PalmVNC client messages (file transfer, scaling, chat) close the connection.
+
+diff --git a/src/common/vncauth.c b/src/common/vncauth.c
+index c3f318c..b6ecc97 100644
+--- a/src/common/vncauth.c
++++ b/src/common/vncauth.c
+@@ -161,17 +161,16 @@ rfbDecryptPasswdFromFile(char *fname)
+ void
+ rfbRandomBytes(unsigned char *bytes)
+ {
+-    int i;
+-    static rfbBool s_srandom_called = FALSE;
+-
+-    if (!s_srandom_called) {
+-	srandom((unsigned int)time(NULL) ^ (unsigned int)getpid());
+-	s_srandom_called = TRUE;
+-    }
++#ifdef __APPLE__
++    arc4random_buf(bytes, CHALLENGESIZE);
++#else
++    /* no challenge at all is better than a predictable one */
++    FILE *f = fopen("/dev/urandom", "r");
+ 
+-    for (i = 0; i < CHALLENGESIZE; i++) {
+-	bytes[i] = (unsigned char)(random() & 255);
+-    }
++    if (!f || fread(bytes, 1, CHALLENGESIZE, f) != CHALLENGESIZE)
++	abort();
++    fclose(f);
++#endif
+ }
+ 
+ #endif
+diff --git a/src/libvncserver/rfbserver.c b/src/libvncserver/rfbserver.c
+index adc0184..0daa22e 100644
+--- a/src/libvncserver/rfbserver.c
++++ b/src/libvncserver/rfbserver.c
+@@ -2241,6 +2241,22 @@ rfbProcessClientNormalMessage(rfbClientPtr cl)
+         return;
+     }
+ 
++    /* UltraVNC and PalmVNC extensions are not offered: drop whoever sends
++       them before their code is reached */
++    switch (msg.type) {
++    case rfbFileTransfer:
++    case rfbSetScale:
++    case rfbPalmVNCSetScaleFactor:
++    case rfbSetServerInput:
++    case rfbSetSW:
++    case rfbTextChat:
++        rfbErr("unsupported client message %d\n", msg.type);
++        rfbCloseClient(cl);
++        return;
++    default:
++        break;
++    }
++
+     switch (msg.type) {
+ 
+     case rfbSetPixelFormat:

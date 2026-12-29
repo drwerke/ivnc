@@ -1,0 +1,17 @@
+Subject: zrle: compress with level 1
+On a 600 MHz Cortex-A8 the default level costs about twice as much time for
+almost the same size.
+
+diff --git a/src/libvncserver/zrleoutstream.c b/src/libvncserver/zrleoutstream.c
+index f1cf3b8..19671b0 100644
+--- a/src/libvncserver/zrleoutstream.c
++++ b/src/libvncserver/zrleoutstream.c
+@@ -88,7 +88,7 @@ zrleOutStream *zrleOutStreamNew(void)
+   os->zs.zalloc = Z_NULL;
+   os->zs.zfree  = Z_NULL;
+   os->zs.opaque = Z_NULL;
+-  if (deflateInit(&os->zs, Z_DEFAULT_COMPRESSION) != Z_OK) {
++  if (deflateInit(&os->zs, Z_BEST_SPEED) != Z_OK) {
+     zrleBufferFree(&os->in);
+     free(os);
+     return NULL;

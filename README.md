@@ -1,0 +1,82 @@
+# iVNC 0.1.2
+
+A VNC server for jailbroken devices with **iOS 6** (armv7), with its own page in Settings. See the screen of the phone on the
+computer and use it with mouse and keyboard. It is a separate program: nothing is injected into SpringBoard.
+
+> **VNC is not encrypted.** By default iVNC only accepts connections through an SSH tunnel. Access from Wi-Fi is a switch, with a
+> warning: use it only on networks you trust.
+
+## Status
+
+**Early version, under development: no package has been released yet.** It is developed on an iPhone 3GS with iOS 6.1.6. "Tried"
+means used on that phone; everything else says so.
+
+| Feature | Status |
+|---|---|
+| Screen, touches, dragging, wheel, Home (right button), lock (middle button) | Tried |
+| Keyboard: letters, digits, symbols, accents, euro sign, Return, Backspace | Tried. Arrow keys have no effect |
+| Hardware H.264 video, for viewers that support it (TigerVNC does) | Tried: 12-14 frames per second while pages move |
+| Software encoders (Tight with JPEG, ZRLE and others) for all other viewers | Tried: about 9 frames per second while pages move |
+| Settings page: on and off, state, Wi-Fi access, quality, hardware video | Tried |
+| Settings page: changing port and password | Not tried yet |
+| Off by default; when off no process stays in memory | Tried |
+| English, Italian, German, French, Spanish | de/fr/es not reviewed by native speakers |
+| iPad with Retina display | **In progress.** On an iPad 4 (iOS 6.1.3) the server runs, but the picture is on its side and hardware video does not start |
+
+### Known problems
+
+- In the Camera app the picture flickers.
+- When the phone goes to sleep during a session the server may stop: turn iVNC off and on again.
+- The picture is always in the portrait layout of the panel: landscape apps appear rotated.
+- One viewer at a time, no clipboard, no sound.
+- Settings has to be closed from the app switcher after an update, or it shows the old page.
+
+## Install
+
+There is no package to download yet: build it (below), copy it to the phone and run `dpkg -i`. It needs a jailbreak,
+PreferenceLoader (in Cydia) and iOS 6.
+
+## Use
+
+1. **Settings > iVNC**: set a password (6 to 8 characters count, VNC ignores the rest), then turn iVNC on.
+2. On the computer, through SSH:
+
+       ssh -L 5901:127.0.0.1:5900 mobile@PHONE
+       vncviewer 127.0.0.1::5901
+
+   or, with "Also from Wi-Fi" on: `vncviewer PHONE::5900`.
+3. Right button: Home. Middle button: lock. Wheel: scroll. The page "How to connect" in Settings shows these commands with the
+   address of the phone.
+
+If the picture has problems, turn off "Hardware Video". Change the default passwords of `root` and `mobile` before you leave SSH
+reachable.
+
+## Privacy and security
+
+- No analytics, no connections started by the program. Typed text and passwords are never logged.
+- The password file holds the traditional VNC obfuscation, which is not encryption; only its owner can read it.
+- After a wrong password new attempts wait 1, 2, 4 ... 60 seconds.
+- While a viewer is connected the phone may have to use a shared surface for the screen: other programs on the device could read
+  it. Details in [docs/SERVER.md](docs/SERVER.md).
+- iOS 6 no longer receives security updates.
+
+## Build (Linux)
+
+    tools/setup_toolchain.sh     # once: cross toolchain and SDK in toolchain/ (about 150 MB, checked)
+    make deb                     # build/io.github.drwerke.ivnc_0.1.2_iphoneos-arm.deb
+    make test                    # tests on this computer
+    make check                   # architecture, minimum system, symbols, paths, personal data
+
+Needs `make`, `gcc`, `cmake`, `curl`, `dpkg-deb`, Python 3 with Pillow. The first build downloads LibVNCServer 0.9.15 and
+libjpeg-turbo 3.2.2 and checks their SHA-256.
+
+| Folder | What |
+|---|---|
+| `server/` | `ivncd`, the server, and `ivnc-probe`, a diagnostic tool ([docs/SERVER.md](docs/SERVER.md)) |
+| `panel/` | the page in Settings and the launchd job ([docs/PANEL.md](docs/PANEL.md)) |
+| `packaging/` | the Cydia package |
+
+## License
+
+GPL-3.0-or-later ([LICENSE](LICENSE)), provided as-is, without warranty. Other components: [THIRD_PARTY.md](THIRD_PARTY.md).
+Not affiliated with Apple, RealVNC or TigerVNC.

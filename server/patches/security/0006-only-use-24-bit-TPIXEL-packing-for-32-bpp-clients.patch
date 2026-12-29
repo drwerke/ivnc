@@ -1,0 +1,20 @@
+Upstream: https://github.com/LibVNC/libvncserver/commit/ee369da52afde00b65ec71ba605f65a872190dbe
+Subject: libvncserver: tight: only use 24-bit TPIXEL packing for 32 bpp clients
+Addresses GHSA-h6cx-vwvv-2xf4.
+
+diff --git a/src/libvncserver/tight.c b/src/libvncserver/tight.c
+index d6ca577f..b28d2050 100644
+--- a/src/libvncserver/tight.c
++++ b/src/libvncserver/tight.c
+@@ -288,7 +288,10 @@ SendRectEncodingTight(rfbClientPtr cl,
+        uses, on average, twice as much CPU time. */
+     if (cl->tightCompressLevel == 9) cl->tightCompressLevel = 3;
+ 
+-    if ( cl->format.depth == 24 && cl->format.redMax == 0xFF &&
++    /* Pack24() reads 32-bit pixels: only valid for 32 bpp clients, depth
++       alone is client-controlled and need not match bitsPerPixel */
++    if ( cl->format.bitsPerPixel == 32 &&
++         cl->format.depth == 24 && cl->format.redMax == 0xFF &&
+          cl->format.greenMax == 0xFF && cl->format.blueMax == 0xFF ) {
+         cl->tightUsePixelFormat24 = TRUE;
+     } else {

@@ -1,0 +1,45 @@
+# Imported symbols that are not in the reviewed libSystem/libz lists given to
+# check.sh: CoreFoundation (all public since iOS 4 or earlier) and a few
+# long standing libSystem/libz functions.
+_CFCopyDescription
+_CFDictionaryCreateMutable
+_CFDictionarySetValue
+_CFNumberCreate
+_CFRelease
+_CFRunLoopGetCurrent
+_CFRunLoopRunInMode
+_CFStringGetCharacterAtIndex
+_CFStringGetLength
+_CFStringGetTypeID
+_CFStringGetCString
+___CFConstantStringClassReference
+_kCFAllocatorDefault
+_kCFBooleanTrue
+_kCFRunLoopDefaultMode
+_kCFTypeDictionaryKeyCallBacks
+_kCFTypeDictionaryValueCallBacks
+_compress
+_compressBound
+_compress2
+_deflateParams
+_notify_check
+_notify_post
+_notify_register_check
+_host_statistics
+_inet_addr
+_CFBooleanGetTypeID
+_CFBooleanGetValue
+_CFDataCreate
+_CFDictionaryGetTypeID
+_CFDictionaryGetValue
+_CFGetTypeID
+_CFNumberGetTypeID
+_CFNumberGetValue
+_CFPropertyListCreateWithData
+_CFStringCreateWithCString
+_CFArrayGetCount
+_CFArrayGetValueAtIndex
+_CFDataGetBytePtr
+_CFDataGetLength
+_CFDictionaryContainsKey
+_kCFBooleanFalse

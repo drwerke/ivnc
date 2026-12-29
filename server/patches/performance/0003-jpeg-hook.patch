@@ -1,0 +1,26 @@
+Subject: tight: report the areas sent as JPEG
+
+diff --git a/src/libvncserver/tight.c b/src/libvncserver/tight.c
+index a1c3351..ef96e36 100644
+--- a/src/libvncserver/tight.c
++++ b/src/libvncserver/tight.c
+@@ -1533,6 +1533,9 @@ DEFINE_MONO_ENCODE_FUNCTION(32)
+  * JPEG compression stuff.
+  */
+ 
++/* told about every area sent with losses */
++void (*rfbJpegHook)(rfbClientPtr cl, int x, int y, int w, int h) = NULL;
++
+ static rfbBool
+ SendJpegRect(rfbClientPtr cl, int x, int y, int w, int h, int quality)
+ {
+@@ -1546,6 +1549,9 @@ SendJpegRect(rfbClientPtr cl, int x, int y, int w, int h, int quality)
+     if (cl->screen->serverFormat.bitsPerPixel == 8)
+         return SendFullColorRect(cl, x, y, w, h);
+ 
++    if (rfbJpegHook)
++        rfbJpegHook(cl, x, y, w, h);
++
+     if (ps < 2) {
+         rfbLog("Error: JPEG requires 16-bit, 24-bit, or 32-bit pixel format.\n");
+         return 0;

@@ -1,0 +1,31 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Creates what is missing, never changes existing preferences or the password.
+data=/var/mobile/Library/ivnc
+prefs=/var/mobile/Library/Preferences/io.github.drwerke.ivnc.plist
+job=/Library/LaunchDaemons/io.github.drwerke.ivnc.plist
+
+case "$1" in
+configure|abort-upgrade|abort-remove|abort-deconfigure)
+    mkdir -p "$data" && chown mobile:mobile "$data" && chmod 700 "$data"
+    # both watched files must exist when the job is loaded
+    [ -e "$data/trigger" ] || : > "$data/trigger"
+    chown mobile:mobile "$data/trigger"
+    if [ ! -e "$prefs" ]; then
+        cat > "$prefs" <<'PLIST'
+<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0">
+<dict>
+	<key>Enabled</key>
+	<false/>
+</dict>
+</plist>
+PLIST
+        chown mobile:mobile "$prefs"
+        chmod 644 "$prefs"
+    fi
+    launchctl unload "$job" 2>/dev/null
+    launchctl load "$job" || echo "iVNC: launchd job not loaded, reboot to start it" >&2
+    ;;
+esac
+exit 0

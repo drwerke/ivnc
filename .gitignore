@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+build/
+toolchain/
+server/third_party/dl/
+__pycache__/
+*.deb
+*.ppm
+shot*.png

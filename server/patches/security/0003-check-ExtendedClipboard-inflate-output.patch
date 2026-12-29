@@ -1,0 +1,25 @@
+Upstream: https://github.com/LibVNC/libvncserver/commit/eb17538d13fbf7676de33bc7a0b2c97261c0e559
+Subject: libvncserver,libvncclient: check ExtendedClipboard inflate() output
+
+diff --git a/src/libvncserver/rfbserver.c b/src/libvncserver/rfbserver.c
+index 73ef772e..8afa3dae 100644
+--- a/src/libvncserver/rfbserver.c
++++ b/src/libvncserver/rfbserver.c
+@@ -2231,7 +2231,7 @@ rfbProcessExtendedServerCutTextData(rfbClientPtr cl, uint32_t flags, const char
+         stream.avail_out = 4;
+         stream.next_out = (unsigned char *)&size;
+         int err = inflate(&stream, Z_NO_FLUSH);
+-        if (err != Z_OK) {
++        if (err != Z_OK || stream.avail_out != 0) {
+             rfbLogPerror("rfbProcessExtendedServerCutTextData: zlib inflation error");
+             if (buf != NULL) {
+                 free(buf);
+@@ -2261,7 +2261,7 @@ rfbProcessExtendedServerCutTextData(rfbClientPtr cl, uint32_t flags, const char
+         stream.avail_out = size;
+         stream.next_out = (unsigned char *)buf;
+         err = inflate(&stream, Z_NO_FLUSH);
+-        if (err != Z_OK && err != Z_STREAM_END) {
++        if ((err != Z_OK && err != Z_STREAM_END) || stream.avail_out != 0) {
+             rfbLogPerror("rfbProcessExtendedServerCutTextData: zlib inflation error");
+             free(buf);
+             inflateEnd(&stream);
