@@ -6,7 +6,7 @@
 
 int main(void)
 {
-    int failures = screen_check(12345, 700);
+    int failures = screen_check(12345, 1000);
     if (!screen_uses_neon())
         failures++;
     printf("%d differences\n", failures);

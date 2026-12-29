@@ -31,7 +31,7 @@ static void prefs(void)
 {
     struct ivnc_value none[IVNC_KEYS] = { { IVNC_ABSENT, 0, NULL } };
     struct ivnc_prefs p = ivnc_prefs_from_values(none);
-    CHECK(!p.enabled && p.port == 5900 && p.fps == 20 && !p.half && !p.view_only &&
+    CHECK(!p.enabled && p.port == 5900 && p.fps == 20 && p.half == -1 && !p.view_only &&
           !p.lan && p.quality == IVNC_BALANCED && p.hardware);
     CHECK(one(IVNC_K_ENABLED, IVNC_BOOL, 1, NULL).enabled);
     CHECK(!one(IVNC_K_ENABLED, IVNC_NUMBER, 1, NULL).enabled);
@@ -50,7 +50,11 @@ static void prefs(void)
     CHECK(!one(IVNC_K_HARDWARE, IVNC_BOOL, 0, NULL).hardware);
     CHECK(!one(IVNC_K_HARDWARE, IVNC_NUMBER, 1, NULL).hardware);
     CHECK(!one(IVNC_K_HARDWARE, IVNC_STRING, 0, "YES").hardware);
-    CHECK(one(IVNC_K_SCALE, IVNC_NUMBER, 0.5, NULL).half);
+    CHECK(one(IVNC_K_SCALE, IVNC_NUMBER, 0.5, NULL).half == 1);
+    CHECK(one(IVNC_K_SCALE, IVNC_NUMBER, 1, NULL).half == 0);
+    CHECK(one(IVNC_K_SCALE, IVNC_NUMBER, 2, NULL).half == -1);
+    CHECK(one(IVNC_K_SCALE, IVNC_STRING, 0, "0.5").half == -1);
+    CHECK(one(IVNC_K_SCALE, IVNC_BOOL, 1, NULL).half == -1);
     CHECK(one(IVNC_K_QUALITY, IVNC_STRING, 0, "sharp").quality == IVNC_SHARP);
     CHECK(one(IVNC_K_QUALITY, IVNC_STRING, 0, "best").quality == IVNC_BALANCED);
 }
@@ -67,6 +71,9 @@ static void files(void)
     p = ivnc_prefs_defaults();
     n = ivnc_prefs_xml(&p, buf, sizeof buf);
     CHECK(ivnc_write_atomic(in_dir("defaults.plist"), buf, n, 0644));
+    p.half = 0;
+    n = ivnc_prefs_xml(&p, buf, sizeof buf);
+    CHECK(ivnc_write_atomic(in_dir("full.plist"), buf, n, 0644));
 
     CHECK(ivnc_write_atomic(in_dir("f"), "old", 3, 0644));
     CHECK(ivnc_write_atomic(in_dir("f"), "newer", 5, 0600));

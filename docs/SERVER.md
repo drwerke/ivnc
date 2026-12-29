@@ -1,7 +1,7 @@
 # The server (`ivncd`)
 
 `ivncd` is a small VNC server for jailbroken iOS 6 (armv7; developed for the
-iPhone 3GS, 320x480, 256 MB). It is a command line program of its own: nothing
+iPhone 3GS, 320x480, 256 MB; also measured on an iPad 4, see *Large screens*). It is a command line program of its own: nothing
 is injected into SpringBoard. Provided as-is, without warranty.
 
 **VNC is not encrypted.** By default `ivncd` listens on 127.0.0.1 only: reach it
@@ -26,7 +26,7 @@ From the computer:
 | `-f` | captures (and updates) per second, 1..30, default 20 (software encoders: at most 20) |
 | `--h264` | `auto` (default) or `off`: the hardware encoder, see below |
 | `--no-status` | with `--config`, leave the state file alone (for tests beside an installed server) |
-| `-s 0.5` | half width and height (160x240) |
+| `-s 1|0.5` | full size, or half width and height; if not said, half on screens with more pixels than 1024x768 |
 | `--view-only` | ignore pointer and keys |
 | `--lan` | listen on every IPv4 interface. Unencrypted: screen and keystrokes can be read by others on the network |
 | `--config` | read a property list, see below |
@@ -39,7 +39,7 @@ From the computer:
 | left button | touch and drag |
 | right button | Home (held as long as the button, 5 s at most) |
 | middle button | lock button (same limit) |
-| wheel | short drag, 40 points per notch |
+| wheel | short drag, 40 points of the screen per notch |
 
 Keys assume the **US hardware keyboard layout** on the device. Printable ASCII,
 Return, Backspace, Tab, Esc, Delete, arrows, Shift, Ctrl, Alt (Option) and
@@ -77,6 +77,17 @@ without input. Nothing can do that after SIGKILL or a crash.
 - What went out as JPEG is sent again without losses, in bands of 64 rows, once
   there has been no change and no input for 0.5 s (`Quality` sharp: 0.3 s,
   fast: 1 s). A change or input stops it.
+- While a viewer that has given the password is connected, the device is kept
+  from idle sleep (an IOKit `PreventUserIdleSystemSleep` assertion); the display
+  still turns off as usual. A viewer left connected therefore keeps using the
+  battery. Without a viewer nothing is held. If the assertion is refused the log
+  says so and the session goes on. **Its effect has not been tried** as
+  `mobile`.
+- A watchdog ends the process if a capture or the encoder does not return for
+  15 s: it writes a line, leaves `no-capture` in the state file and releases the
+  input. It is not restarted: the launchd job has no `KeepAlive`, so the panel's
+  switch starts it again. Its limits, like those of a stalled viewer, count the
+  time the device was awake: a device that sleeps is not a stuck one.
 - Nothing piles up: the next frame is captured only when the last one has left
   the (small) socket buffer, and pointer and key messages are handled while an
   update is being written.
@@ -86,6 +97,34 @@ without input. Nothing can do that after SIGKILL or a crash.
   input or a change in the last 3 s a fence goes out every 40 ms, so that the
   Wi-Fi of the device does not doze off between messages; on a still screen it
   stops. Other viewers get no such traffic.
+
+## Large screens
+
+The panel of an iPad is mounted sideways: the render server delivers the picture
+of an upright interface with its top on the right. When the panel is wider than
+tall, `ivncd` turns it a quarter counterclockwise, so that viewers see the
+portrait picture, and pointer positions are taken in that picture. The direction
+is the one measured on an iPad 4 (`iPad3,6`, 2048x1536, iOS 6.1.3); other iPads
+have **not been tried**. The screen does not follow the interface: in landscape
+the picture appears sideways, and touches still match what is seen.
+
+On screens with more pixels than 1024x768 the default is half size (768x1024 on
+that iPad): text stays readable on a computer and every step costs much less.
+`-s 1`, or `Scale` 1 in the configuration file, asks for the full size.
+
+- Frames for Tight, ZRLE and the other software encoders are turned and halved
+  by the CPU (NEON; on the iPad 4 about 10 ms from 2048x1536 to 768x1024, 19 ms to
+  turn it at full size).
+- Frames for the H.264 encoder are turned and scaled by the hardware scaler
+  (`IOSurfaceAccelerator`, about 23 ms on the iPad 4), which also reads the
+  framebuffer in motion, where the CPU is far too slow (77 ms for one copy).
+  Panels of 640x960 or more use it to halve; smaller ones keep the software
+  encoders at half size.
+- The encoder of the iPad 4 refuses a picture 2048 pixels tall: **at full size,
+  upright, there is no H.264**, only the software encoders. At 768x1024 one
+  frame takes it about 31 ms.
+- **Not tried on the iPad:** touches, keys and buttons (the digitizer is assumed
+  to use the portrait layout), running as `mobile`, the settings panel.
 
 ## Hardware video
 
@@ -99,19 +138,25 @@ viewer's preferred encoding.
   capture follows, which puts right anything the framebuffer showed late.
 - On a still screen nothing is sent; after a moment the picture is sent once
   more without loss with Tight, band by band.
-- Quality sets the bit rate: fast 1, balanced 2, sharp 4 Mbit/s.
+- Quality sets the bit rate: fast 1, balanced 2, sharp 4 Mbit/s for 320x480.
+  Larger pictures get more, about half as fast as the pixels grow (768x1024:
+  3.1, 6.1, 12.2 Mbit/s), 16 at most.
+- The profile is Baseline; the level follows the size and the frame rate (3.0
+  for 320x480, 3.1 for 768x1024). iOS 6.1.3 knows the names 3.0, 3.1, 4.1 and
+  AutoLevel only.
 - The stream starts over with a key frame for a new viewer and when everything
   is asked for again.
 - If the encoder cannot be had (another program may be using it) or fails, the
   session goes on in software and hardware is tried again 5 s later.
 - `HardwareVideo` (or `--h264 off`) turns it off; the change applies to a
-  running session. At scale 0.5 the software encoders are used.
+  running session. At scale 0.5 on a small screen (the 3GS) the software
+  encoders are used.
 - When a session ends, a `motion:` block in the log tells where the time went
   while the framebuffer was feeding the encoder: how often it had nothing new,
   and the time spent hashing, encoding, writing, oversleeping and held back by
   the socket or by the fences.
 - `VideoToolbox` is private: it is loaded at run time, and only when used.
-- The image is in the panel's native portrait layout: landscape apps appear
+- The image is in the device's portrait layout: landscape apps appear
   rotated.
 - If the render server leaves a private surface untouched (it does on the 3GS),
   a **global IOSurface** is used: while a client is connected, any process on
@@ -144,13 +189,15 @@ iVNC page in Settings (`panel/`). Order: defaults, file, command line.
 | `Enabled` | boolean | NO: the program exits at once with status 0 |
 | `Port` | integer 1..65535 | 5900 |
 | `FPS` | integer 1..30; the software encoders stop at 20 | 20 |
-| `Scale` | number, 1 or 0.5 | 1 |
+| `Scale` | number, 1 or 0.5 | chosen by the screen: 0.5 with more pixels than 1024x768, else 1 (also for a wrong value) |
 | `ViewOnly` | boolean | NO (YES if present but not a boolean) |
 | `AllowLAN` | boolean | NO |
 | `Quality` | `fast`, `balanced`, `sharp`: highest JPEG quality 50, 75, 92; H.264 at 1, 2, 4 Mbit/s | `balanced` |
 | `HardwareVideo` | boolean; NO (also if present but not a boolean) uses the software encoders only | YES |
 
-A missing or damaged file means disabled. A value of the wrong type or range
+The settings panel writes `Scale` only if Full or Half is chosen there (a panel
+of before that always wrote it, and its value counts as the user's choice). A
+missing or damaged file means disabled. A value of the wrong type or range
 takes the safe choice; only a real boolean `true` enables anything. A file that
 cannot be read is tried again after 300 ms. SIGHUP, or the Darwin notification
 `io.github.drwerke.ivnc/changed`, reads the file and the password again: disabled means a clean exit, a change of

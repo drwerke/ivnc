@@ -23,7 +23,7 @@ enum {
 };
 
 static struct {
-    int width, height, idle_ms;
+    int width, height, points_w, points_h, idle_ms;
     int buttons;
     uint64_t last_input;
 
@@ -47,11 +47,13 @@ static struct {
 
 static const int button_usage[2] = { USAGE_HOME, USAGE_POWER };
 
-void input_init(int width, int height, int idle_release_ms)
+void input_init(int width, int height, int points_w, int points_h, int idle_release_ms)
 {
     memset(&st, 0, sizeof st);
     st.width = width;
     st.height = height;
+    st.points_w = points_w;
+    st.points_h = points_h;
     st.idle_ms = idle_release_ms;
 }
 
@@ -311,7 +313,7 @@ static void button_change(int i, int down, uint64_t now)
 /* dx, dy: direction in which the finger moves */
 static void wheel_notch(int dx, int dy, uint64_t now)
 {
-    float sx = (float)WHEEL_STEP / 320 * dx, sy = (float)WHEEL_STEP / 480 * dy;
+    float sx = (float)WHEEL_STEP / st.points_w * dx, sy = (float)WHEEL_STEP / st.points_h * dy;
     if (st.touching) {
         if (!st.lifting)
             return;               /* a real drag wins over the wheel */
@@ -436,8 +438,8 @@ int input_tick(uint64_t now)
     if (st.wheel) {
         if (st.wx != st.tx || st.wy != st.ty) {
             if (now - st.step_at >= MOVE_MS) {
-                st.wx = toward(st.wx, st.tx, (float)WHEEL_SPEED / 320);
-                st.wy = toward(st.wy, st.ty, (float)WHEEL_SPEED / 480);
+                st.wx = toward(st.wx, st.tx, (float)WHEEL_SPEED / st.points_w);
+                st.wy = toward(st.wy, st.ty, (float)WHEEL_SPEED / st.points_h);
                 st.step_at = now;
                 inj_touch(st.wx, st.wy, TOUCH_MOVE);
             }

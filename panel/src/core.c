@@ -27,7 +27,7 @@ static const char *const quality_names[] = { "fast", "balanced", "sharp" };
 struct ivnc_prefs ivnc_prefs_defaults(void)
 {
     return (struct ivnc_prefs){ .port = IVNC_PORT_DEFAULT, .fps = IVNC_FPS_DEFAULT,
-                                .quality = IVNC_BALANCED, .hardware = 1 };
+                                .quality = IVNC_BALANCED, .hardware = 1, .half = -1 };
 }
 
 static int whole(struct ivnc_value v, int min, int max, int fallback)
@@ -49,7 +49,10 @@ struct ivnc_prefs ivnc_prefs_from_values(const struct ivnc_value v[IVNC_KEYS])
     p.enabled = yes(v[IVNC_K_ENABLED]);
     p.port = whole(v[IVNC_K_PORT], IVNC_PORT_MIN, IVNC_PORT_MAX, p.port);
     p.fps = whole(v[IVNC_K_FPS], 1, IVNC_FPS_MAX, p.fps);
-    p.half = v[IVNC_K_SCALE].kind == IVNC_NUMBER && v[IVNC_K_SCALE].number == 0.5;
+    /* as the server reads it: 1 or 0.5, anything else leaves the choice to it */
+    if (v[IVNC_K_SCALE].kind == IVNC_NUMBER &&
+        (v[IVNC_K_SCALE].number == 1 || v[IVNC_K_SCALE].number == 0.5))
+        p.half = v[IVNC_K_SCALE].number == 0.5;
     /* a damaged ViewOnly must not give control of the device away */
     p.view_only = yes(v[IVNC_K_VIEW_ONLY]) ||
                   (v[IVNC_K_VIEW_ONLY].kind != IVNC_ABSENT &&
@@ -80,14 +83,15 @@ size_t ivnc_prefs_xml(const struct ivnc_prefs *p, char *out, size_t size)
         "\t<key>Enabled</key>\n\t%s\n"
         "\t<key>Port</key>\n\t<integer>%d</integer>\n"
         "\t<key>FPS</key>\n\t<integer>%d</integer>\n"
-        "\t<key>Scale</key>\n\t%s\n"
+        "%s"
         "\t<key>ViewOnly</key>\n\t%s\n"
         "\t<key>AllowLAN</key>\n\t%s\n"
         "\t<key>Quality</key>\n\t<string>%s</string>\n"
         "\t<key>HardwareVideo</key>\n\t%s\n"
         "</dict>\n</plist>\n",
         B(p->enabled), p->port, p->fps,
-        p->half ? "<real>0.5</real>" : "<integer>1</integer>",
+        p->half < 0 ? "" : p->half ? "\t<key>Scale</key>\n\t<real>0.5</real>\n"
+                                   : "\t<key>Scale</key>\n\t<integer>1</integer>\n",
         B(p->view_only), B(p->lan), ivnc_quality_name(p->quality), B(p->hardware));
 #undef B
     return n > 0 && (size_t)n < size ? (size_t)n : 0;

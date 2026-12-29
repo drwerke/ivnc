@@ -16,11 +16,15 @@ static char file[1024], last[128];
 static int keep;
 static const char *codec = "none", *state_now, *message_now;
 static int port_now, lan_now;
+/* prepared ahead: a signal handler cannot format anything */
+static char stuck_line[sizeof last], stuck_tmp[sizeof file + 8];
+static size_t stuck_len;
 
 void status_init(const char *folder)
 {
     last[0] = file[0] = 0;
     keep = 0;
+    stuck_len = 0;
     if (folder && (size_t)snprintf(file, sizeof file, "%s/status", folder) >= sizeof file)
         file[0] = 0;
 }
@@ -71,6 +75,11 @@ void status_set(const char *state, int port, int lan, const char *message)
     snprintf(line, sizeof line, "state=%s port=%d lan=%d message=%s codec=%s pid=%ld\n",
              state, port, lan, message, codec, (long)getpid());
     keep = error;
+    int n = snprintf(stuck_line, sizeof stuck_line,
+                     "state=error port=%d lan=%d message=no-capture codec=none pid=%ld\n",
+                     port, lan, (long)getpid());
+    snprintf(stuck_tmp, sizeof stuck_tmp, "%s.stuck", file);
+    stuck_len = n > 0 && (size_t)n < sizeof stuck_line ? (size_t)n : 0;
     if (!strcmp(line, last) || !write_file(line))
         return;
     strcpy(last, line);
@@ -84,6 +93,20 @@ void status_codec(const char *name)
     codec = name;
     if (state_now)
         status_set(state_now, port_now, lan_now, message_now);
+}
+
+void status_stuck(void)
+{
+    if (!stuck_len)
+        return;
+    unlink(stuck_tmp);
+    int fd = open(stuck_tmp, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, 0600);
+    if (fd < 0)
+        return;
+    int ok = write(fd, stuck_line, stuck_len) == (ssize_t)stuck_len;
+    ok = !close(fd) && ok;
+    if (!ok || rename(stuck_tmp, file))
+        unlink(stuck_tmp);
 }
 
 void status_end(void)

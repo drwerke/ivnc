@@ -1,30 +1,63 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 /* PC test stand-in for the device: the screen is read from the raw file
- * $IVNC_FAKE_SCREEN (320x480, B,G,R,X), everything done is appended to
- * $IVNC_FAKE_LOG. */
+ * $IVNC_FAKE_SCREEN (B,G,R,X, the size of the panel: $IVNC_FAKE_PANEL, by
+ * default 320x480; one wider than tall is mounted sideways), everything done is
+ * appended to $IVNC_FAKE_LOG. */
 #include "backend.h"
 #include "fake.h"
+#include "screen.h"
 
+#include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#include <unistd.h>
 
-#define W 320
-#define H 480
+static int panel_w = 320, panel_h = 480, half_frames;
 
-uint64_t mono_ms(void)
+static int rotated(void)
 {
-    struct timespec t;
-    clock_gettime(CLOCK_MONOTONIC, &t);
-    return (uint64_t)t.tv_sec * 1000 + t.tv_nsec / 1000000;
+    return panel_w > panel_h;
 }
 
-uint64_t mono_us(void)
+/* SIGUSR1 stops the monotonic clock as a sleeping device does, SIGUSR2 starts it
+ * again; real time, and so alarm(), goes on. */
+static volatile uint64_t frozen_at, lost;
+
+static uint64_t real_us(void)
 {
     struct timespec t;
     clock_gettime(CLOCK_MONOTONIC, &t);
     return (uint64_t)t.tv_sec * 1000000 + t.tv_nsec / 1000;
+}
+
+uint64_t mono_us(void)
+{
+    return (frozen_at ? frozen_at : real_us()) - lost;
+}
+
+uint64_t mono_ms(void)
+{
+    return mono_us() / 1000;
+}
+
+static void sleep_clock(int sig)
+{
+    if (sig == SIGUSR1 && !frozen_at) {
+        frozen_at = real_us();
+    } else if (sig == SIGUSR2 && frozen_at) {
+        lost += real_us() - frozen_at;
+        frozen_at = 0;
+    }
+}
+
+void power_hold(int on)
+{
+    static int held;
+    if (on != held)
+        fake_note(on ? "power hold" : "power release");
+    held = on;
 }
 
 void fake_note(const char *text)
@@ -39,13 +72,28 @@ void fake_note(const char *text)
 
 int cap_init(int *width, int *height)
 {
-    *width = W;
-    *height = H;
+    struct sigaction sa;
+    memset(&sa, 0, sizeof sa);
+    sa.sa_handler = sleep_clock;
+    sa.sa_flags = SA_RESTART;
+    sigaction(SIGUSR1, &sa, NULL);
+    sigaction(SIGUSR2, &sa, NULL);
+    const char *panel = getenv("IVNC_FAKE_PANEL");
+    if (panel && sscanf(panel, "%dx%d", &panel_w, &panel_h) != 2)
+        return 0;
+    *width = rotated() ? panel_h : panel_w;
+    *height = rotated() ? panel_w : panel_h;
     return 1;
 }
 
-int cap_open(void)
+int cap_video(int half)
 {
+    return !half || (long)panel_w * panel_h >= 640L * 960;
+}
+
+int cap_open(int half)
+{
+    half_frames = half;
     fake_note("cap open");
     return 1;
 }
@@ -60,7 +108,7 @@ int fake_read(const char *path, uint32_t *pixels, size_t n)
     return got == n;
 }
 
-int fake_screen(uint32_t *pixels, size_t n)
+static int panel_screen(uint32_t *pixels, size_t n)
 {
     const char *path = getenv("IVNC_FAKE_SCREEN");
     if (path)
@@ -70,10 +118,29 @@ int fake_screen(uint32_t *pixels, size_t n)
     return 1;
 }
 
+int fake_screen(uint32_t *pixels, size_t n)
+{
+    if (!half_frames && !rotated())
+        return panel_screen(pixels, n);
+    size_t all = (size_t)panel_w * panel_h;
+    uint32_t *full = malloc(all * 4), *temp = malloc(all);
+    int ok = full && temp && panel_screen(full, all);
+    if (ok)
+        screen_transform(full, panel_w, panel_h, half_frames, rotated(), temp, pixels);
+    free(full);
+    free(temp);
+    return ok;
+}
+
 int cap_frame(uint32_t *pixels)
 {
     fake_note("cap frame");
-    return fake_screen(pixels, W * H);
+    /* a capture that does not return while this file is there */
+    const char *hang = getenv("IVNC_FAKE_HANG");
+    while (hang && !access(hang, F_OK))
+        usleep(20 * 1000);
+    size_t n = (size_t)panel_w * panel_h / (half_frames ? 4 : 1);
+    return fake_screen(pixels, n);
 }
 
 void cap_close(void)

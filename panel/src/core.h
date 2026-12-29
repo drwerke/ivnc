@@ -17,7 +17,9 @@ enum { IVNC_PORT_DEFAULT = 5900, IVNC_PORT_MIN = 1024, IVNC_PORT_MAX = 65535,
 enum ivnc_quality { IVNC_FAST, IVNC_BALANCED, IVNC_SHARP };
 
 struct ivnc_prefs {
-    int enabled, port, fps, half, view_only, lan;
+    int enabled, port, fps;
+    int half;               /* image size: 1 half, 0 full, -1 automatic */
+    int view_only, lan;
     enum ivnc_quality quality;
     int hardware;           /* H.264 encoder of the device */
 };
@@ -41,7 +43,7 @@ struct ivnc_prefs ivnc_prefs_defaults(void);
 /* wrong types and values out of range take the safe choice */
 struct ivnc_prefs ivnc_prefs_from_values(const struct ivnc_value v[IVNC_KEYS]);
 const char *ivnc_quality_name(enum ivnc_quality q);
-/* XML property list; returns its length, 0 if 'out' is too small */
+/* XML property list, without "Scale" for the automatic size; returns its length, 0 if 'out' is too small */
 size_t ivnc_prefs_xml(const struct ivnc_prefs *p, char *out, size_t size);
 
 /* ---- files ---- */

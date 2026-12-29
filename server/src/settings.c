@@ -10,8 +10,13 @@
 struct settings settings_defaults(void)
 {
     return (struct settings){ .port = DEFAULT_PORT, .fps = DEFAULT_FPS,
-                              .quality = QUALITY_BALANCED,
+                              .quality = QUALITY_BALANCED, .half = -1,
                               .hardware = 1 };
+}
+
+int half_size(const struct settings *s, int width, int height)
+{
+    return s->half >= 0 ? s->half : (long)width * height > 1024L * 768;
 }
 
 static int whole(struct cfg_value v, int min, int max, int fallback)
@@ -73,7 +78,8 @@ void settings_from_file(struct settings *s, const char *path)
     s->enabled = yes(v[ENABLED]);
     s->port = whole(v[PORT], 1, 65535, s->port);
     s->fps = whole(v[FPS], 1, MAX_FPS, s->fps);
-    s->half = v[SCALE].kind == CFG_NUMBER && v[SCALE].number == 0.5;
+    if (v[SCALE].kind == CFG_NUMBER && !bad[SCALE])
+        s->half = v[SCALE].number == 0.5;
     /* a broken ViewOnly must not give control of the device away */
     s->view_only = yes(v[VIEW_ONLY]) || bad[VIEW_ONLY];
     s->lan = yes(v[ALLOW_LAN]);

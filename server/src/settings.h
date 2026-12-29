@@ -14,7 +14,7 @@ struct settings {
     int enabled;     /* Enabled: without it a --config run exits at once */
     int port;        /* Port */
     int fps;         /* FPS */
-    int half;        /* Scale: 1 or 0.5 */
+    int half;        /* Scale: 1 or 0.5; -1 if not chosen: see half_size() */
     int view_only;   /* ViewOnly */
     int lan;         /* AllowLAN */
     int quality;     /* Quality: "fast", "balanced" or "sharp" */
@@ -22,6 +22,8 @@ struct settings {
 };
 
 struct settings settings_defaults(void);
+/* The choice made, or half size on screens with more pixels than 1024x768. */
+int half_size(const struct settings *s, int width, int height);
 /* A missing or unreadable file leaves the defaults (disabled). A value of the
  * wrong type or out of range takes the safe choice for its key. */
 void settings_from_file(struct settings *s, const char *path);

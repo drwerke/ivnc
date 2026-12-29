@@ -9,10 +9,15 @@
 
 enum { TOUCH_DOWN, TOUCH_MOVE, TOUCH_UP };
 
-/* Frames are width * height pixels, packed, bytes in B,G,R,X order. */
-int cap_init(int *width, int *height);   /* no surface is created yet */
-int cap_open(void);
+/* The size is that of the upright picture, in device pixels: a panel mounted
+ * sideways is turned. No surface is created yet. */
+int cap_init(int *width, int *height);
+/* Frames are width * height pixels, or half of each with 'half', packed, bytes
+ * in B,G,R,X order. */
+int cap_open(int half);
 int cap_frame(uint32_t *pixels);
+/* can such frames go to the hardware encoder? */
+int cap_video(int half);
 void cap_close(void);                    /* frees the surface */
 
 /* Hardware H.264 of the screen, without a copy in between. */
@@ -28,7 +33,8 @@ int video_open(int width, int height, int bitrate, int fps);
 int video_frame(int source, struct video_out *out);
 void video_close(void);                  /* before cap_close */
 
-/* x and y are fractions (0..1) of the panel in its native portrait layout */
+/* x and y are fractions (0..1) of the upright picture: the portrait layout of
+ * the digitizer */
 int inj_init(void);
 void inj_touch(float x, float y, int phase);
 void inj_key(int page, int usage, int down);
@@ -43,7 +49,12 @@ int inj_has_text(void);              /* characters go through inj_text */
 void inj_text(uint32_t codepoint);
 void inj_keyboard_idle(void);        /* undoes temporary keyboard state */
 
-uint64_t mono_ms(void);                  /* monotonic milliseconds */
+/* Keeps the device from idle sleep (the display still turns off) until called
+ * with 0. Only reports a failure. */
+void power_hold(int on);
+
+/* monotonic milliseconds; this clock stands still while the device sleeps */
+uint64_t mono_ms(void);
 uint64_t mono_us(void);                  /* the same clock, microseconds */
 
 /* notifications shared with the settings panel */

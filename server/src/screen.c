@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
-/* Frame handling: halving, tile comparison, black detection. */
+/* Frame handling: halving, rotation, tile comparison, black detection. */
 #include "screen.h"
 
 #include <stddef.h>
@@ -67,6 +67,74 @@ void screen_halve(const uint32_t *in, int width, int height, uint32_t *out)
 #else
     screen_halve_c(in, width, height, out);
 #endif
+}
+
+/* the pixels of 'in' from column x0 and row y0 to the end, one at a time */
+static void rotate_part(const uint32_t *in, int width, int height, int x0, int x1,
+                        int y0, uint32_t *out)
+{
+    for (int y = y0; y < height; y++)
+        for (int x = x0; x < x1; x++)
+            out[(size_t)(width - 1 - x) * height + y] = in[(size_t)y * width + x];
+}
+
+void screen_rotate_c(const uint32_t *in, int width, int height, uint32_t *out)
+{
+    rotate_part(in, width, height, 0, width, 0, out);
+}
+
+#ifdef HAVE_NEON
+/* blocks of 4x4: two transposes of pairs, then the halves are put together */
+static void rotate_neon(const uint32_t *in, int width, int height, uint32_t *out)
+{
+    int across = width & ~3, down = height & ~3;
+    /* by tiles, so that the rows written stay in the cache */
+    for (int ty = 0; ty < down; ty += TILE * 2)
+        for (int tx = 0; tx < across; tx += TILE * 2)
+            for (int y = ty; y < down && y < ty + TILE * 2; y += 4)
+                for (int x = tx; x < across && x < tx + TILE * 2; x += 4) {
+                    const uint32_t *p = in + (size_t)y * width + x;
+                    uint32x4x2_t a = vtrnq_u32(vld1q_u32(p), vld1q_u32(p + width));
+                    uint32x4x2_t b = vtrnq_u32(vld1q_u32(p + 2 * width),
+                                               vld1q_u32(p + 3 * width));
+                    /* the row of column x + 3, the highest of the four */
+                    uint32_t *d = out + (size_t)(width - 4 - x) * height + y;
+                    vst1q_u32(d, vcombine_u32(vget_high_u32(a.val[1]),
+                                              vget_high_u32(b.val[1])));
+                    vst1q_u32(d + height, vcombine_u32(vget_high_u32(a.val[0]),
+                                                       vget_high_u32(b.val[0])));
+                    vst1q_u32(d + 2 * height, vcombine_u32(vget_low_u32(a.val[1]),
+                                                           vget_low_u32(b.val[1])));
+                    vst1q_u32(d + 3 * height, vcombine_u32(vget_low_u32(a.val[0]),
+                                                           vget_low_u32(b.val[0])));
+                }
+    rotate_part(in, width, height, across, width, 0, out);
+    rotate_part(in, width, height, 0, across, down, out);
+}
+#endif
+
+void screen_rotate(const uint32_t *in, int width, int height, uint32_t *out)
+{
+#ifdef HAVE_NEON
+    rotate_neon(in, width, height, out);
+#else
+    screen_rotate_c(in, width, height, out);
+#endif
+}
+
+void screen_transform(const uint32_t *in, int width, int height, int half, int rotate,
+                      uint32_t *temp, uint32_t *out)
+{
+    if (half && rotate) {
+        screen_halve(in, width, height, temp);
+        screen_rotate(temp, width / 2, height / 2, out);
+    } else if (half) {
+        screen_halve(in, width, height, out);
+    } else if (rotate) {
+        screen_rotate(in, width, height, out);
+    } else {
+        memcpy(out, in, (size_t)width * height * 4);
+    }
 }
 
 static void add_rect(struct rect *rects, int *n, int max, struct rect r)

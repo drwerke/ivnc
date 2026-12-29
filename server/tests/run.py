@@ -103,7 +103,8 @@ class Server:
         """[(milliseconds, text)] of what the fake device was asked to do."""
         try:
             with open(self.log_file) as f:
-                lines = [line.rstrip("\n").split(" ", 1) for line in f]
+                lines = [line.rstrip("\n").split(" ", 1) for line in f
+                         if line.endswith("\n")]     # not one half written
         except FileNotFoundError:
             return []
         return [(int(t), text) for t, text in lines if text.startswith(prefix)]
@@ -1415,7 +1416,7 @@ def nal_units(data):
     return [p.replace(b"\0\0\3", b"\0\0") for p in parts[1:]]
 
 
-def pcm_luma(nal):
+def pcm_luma(nal, w=W, h=H):
     """The luma plane of a slice of the fake encoder (raw macroblocks only)."""
     head = int.from_bytes(nal[1:40], "big")
     left = [39 * 8]
@@ -1442,10 +1443,10 @@ def pcm_luma(nal):
         bits(3)
     ue()
     ue()
-    out = bytearray(W * H)
+    out = bytearray(w * h)
     at = None
-    for my in range(H // 16):
-        for mx in range(W // 16):
+    for my in range(h // 16):
+        for mx in range(w // 16):
             if at is None:
                 if not idr:
                     check(ue() == 0, "skip")
@@ -1455,7 +1456,7 @@ def pcm_luma(nal):
                 # byte aligned from here: skip run and type are whole bytes
                 at += 2
             for y in range(16):
-                row = (my * 16 + y) * W + mx * 16
+                row = (my * 16 + y) * w + mx * 16
                 out[row:row + 16] = nal[at + y * 16:at + y * 16 + 16]
             at += 384
     check(at + 1 == len(nal), "slice length")
@@ -1520,6 +1521,222 @@ def shows(rect, screen):
 
 def types(rect):
     return [unit[0] & 31 for unit in nal_units(rect[1])]
+
+
+def upright(panel, w, h):
+    """A w x h panel mounted sideways as it is seen: the right column on top."""
+    words = memoryview(bytes(panel)).cast("I")
+    out = bytearray()
+    for x in range(w - 1, -1, -1):
+        out += words[x::w].tobytes()
+    return out
+
+
+def halved(screen, w, h):
+    """The mean of each 2x2 block, rounding down."""
+    out = bytearray(w // 2 * (h // 2) * 4)
+    at = 0
+    for y in range(0, h - 1, 2):
+        for x in range(0, w - 1, 2):
+            a, b = (y * w + x) * 4, ((y + 1) * w + x) * 4
+            for i in range(4):
+                out[at] = (screen[a + i] + screen[a + 4 + i] +
+                           screen[b + i] + screen[b + 4 + i]) >> 2
+                at += 1
+    return out
+
+
+def group_large(tmp):
+    """A large panel mounted sideways: upright, half size unless chosen."""
+    pw, ph = 1280, 960                       # upright 960x1280, half 480x640
+    rnd = random.Random(7)
+    panel = bytearray(bytes((40, 90, 160, 255)) * (pw * ph))
+    for _ in range(300):
+        x, y = rnd.randrange(pw - 60), rnd.randrange(ph - 40)
+        colour = bytes((rnd.randrange(256), rnd.randrange(256), rnd.randrange(256), 255))
+        for row in range(rnd.randrange(1, 40)):
+            at = ((y + row) * pw + x) * 4
+            panel[at:at + 160] = colour * 40
+    full = upright(panel, pw, ph)
+    half = upright(halved(panel, pw, ph), pw // 2, ph // 2)
+    env = dict(video_files(tmp), IVNC_FAKE_PANEL=f"{pw}x{ph}")
+
+    def start(*args, data=panel, **extra):
+        server = Server(tmp, args=list(args), env=dict(env, **extra))
+        server.screen(data)
+        return server
+
+    server = start("--keyboard", "hid")
+    try:
+        c = server.client()
+        check((c.width, c.height) == (480, 640), f"default size {c.width}x{c.height}")
+        full_frame(c)
+        check(bgr(c.fb) == bgr(half), "picture not upright")
+
+        # fractions of the upright picture, and a notch of 40 points of 480x640
+        for x, y in ((0, 0), (479, 639), (120, 480)):
+            c.pointer(1, x, y)
+            c.pointer(0, x, y)
+        wait_for(lambda: len(server.inputs()) == 6)
+        want = [f"touch {what} {(x + 0.5) / 480:.4f} {(y + 0.5) / 640:.4f}"
+                for x, y in ((0, 0), (479, 639), (120, 480)) for what in ("down", "up")]
+        check(server.inputs() == want, str(server.inputs()))
+        time.sleep(0.2)
+        c.pointer(8, 240, 320)               # wheel up: the finger goes down
+        c.pointer(0, 240, 320)
+        wait_for(lambda: len(server.inputs()) > 7 and server.inputs()[-1].startswith("touch up"))
+        down, last = server.inputs()[6].split(), server.inputs()[-1].split()
+        check(abs(float(last[3]) - float(down[3]) - 40 / 640) < 0.001 and last[2] == down[2],
+              f"wheel {down} {last}")
+        bye(server, c)
+
+        v = Viewer(server)                   # H.264 at half size too
+        got = v.run(1.5)
+        check(got and pcm_luma(nal_units(got[0][1])[-1], 480, 640) == luma(half),
+              "no upright video")
+        check([t for _, t in server.events("video open")] == ["video open 3000000 20"],
+              str(server.events("video open")))
+        v.c.sock.close()
+    finally:
+        server.stop()
+
+    server = start("-s", "1")                # the choice made wins
+    try:
+        c = server.client()
+        check((c.width, c.height) == (960, 1280), "full size asked for")
+        full_frame(c)
+        check(bgr(c.fb) == bgr(full), "full picture not upright")
+        bye(server, c)
+    finally:
+        server.stop()
+
+    path = os.path.join(tmp, "config.plist")
+    for values, args, size in (({}, (), (480, 640)), ({"Scale": 1}, (), (960, 1280)),
+                               ({"Scale": 0.5}, (), (480, 640)),
+                               ({"Scale": "big"}, (), (480, 640)),
+                               ({"Scale": 0.5}, ("-s", "1"), (960, 1280))):
+        port = free_port()
+        write_config(path, dict(values, Enabled=True, Port=port))
+        server = Server(tmp, args=["--config", path, "--no-status", *args], env=env,
+                        port_option=False)
+        server.port = port
+        try:
+            c = server.client()
+            check((c.width, c.height) == size, f"{values} {args}: {c.width}x{c.height}")
+            c.close()
+        finally:
+            server.stop()
+
+    # a small panel mounted sideways is turned at full size
+    small = screen_bytes(9)                  # read as 480x320
+    server = start(data=small, IVNC_FAKE_PANEL="480x320")
+    try:
+        c = server.client()
+        check((c.width, c.height) == (320, 480), "small rotated size")
+        full_frame(c)
+        check(bgr(c.fb) == bgr(upright(small, 480, 320)), "small picture not upright")
+        bye(server, c)
+    finally:
+        server.stop()
+
+    # taller than the hardware encoder takes: software, and no attempts
+    server = start("-s", "1", data=bytes(2048 * 1536 * 4), IVNC_FAKE_PANEL="2048x1536")
+    try:
+        opened = len(server.events("video open"))     # the log is shared
+        c = server.client(init=False)
+        c.client_init((6, 50))
+        check((c.width, c.height) == (1536, 2048), "iPad 4 size")
+        full_frame(c)
+        check(not c.video and len(server.events("video open")) == opened,
+              "video at 1536x2048")
+        bye(server, c)
+    finally:
+        server.stop()
+
+
+def group_sleep(tmp):
+    """A sleeping device: real time goes on, the monotonic clock does not. And
+    the assertion that keeps it awake while a viewer is there."""
+    folder = os.path.join(tmp, "ivnc")
+    os.mkdir(folder, 0o700)
+    hang = os.path.join(tmp, "hang")
+    status = os.path.join(folder, "status")
+    path = os.path.join(tmp, "config.plist")
+    env = {"IVNC_FAKE_HANG": hang, "IVNC_CAPTURE_S": "1", "IVNC_HANDSHAKE_MS": "1000",
+           "IVNC_DIR": folder, "HOME": tmp}
+    port = free_port()
+    write_config(path, {"Enabled": True, "Port": port})
+    server = Server(tmp, args=["--config", path, "--keyboard", "hid"], env=env,
+                    port_option=False)
+    server.port = port
+
+    def power():
+        return [t for _, t in server.events("power")]
+
+    def frames():
+        return len(server.events("cap frame"))
+
+    try:
+        check(not power(), "held without a viewer")
+        c = server.client()
+        full_frame(c)
+        check(power() == ["power hold"], str(power()))
+
+        # asleep in the middle of a capture, for longer than its limit
+        put(hang, b"")
+        n = frames()
+        c.request(False)
+        wait_for(lambda: frames() > n)
+        server.proc.send_signal(signal.SIGUSR1)
+        time.sleep(2.5)
+        check(server.proc.poll() is None, "sleep taken for a stuck capture")
+        os.remove(hang)
+        server.proc.send_signal(signal.SIGUSR2)
+        c.read_update()
+        bye(server, c)
+        check(power() == ["power hold", "power release"], str(power()))
+
+        # asleep with half a message read: the viewer is still there afterwards
+        c = server.client(password=None)
+        c.recv(12)
+        server.proc.send_signal(signal.SIGUSR1)
+        c.send(b"RFB 0")
+        time.sleep(3.0)
+        server.proc.send_signal(signal.SIGUSR2)
+        c.send(b"03.008\n")
+        check(c.recv(2) == b"\x01\x02", "dropped by the handshake alarm")
+        c.close()
+        time.sleep(0.3)
+        check(len(power()) == 2, "held before the password")
+
+        # awake and stuck: one line, the state file, the input let go, exit 1
+        c = server.client()
+        full_frame(c)
+        c.pointer(1, 10, 10)
+        wait_for(lambda: server.inputs())
+        put(hang, b"")
+        c.request(False)
+        check(server.proc.wait(10) == 1, "exit status")
+        check("stuck: giving up" in server.stderr(), server.stderr())
+        check("Sanitizer" not in server.stderr(), server.stderr())
+        check(server.inputs()[-1].startswith("touch up"), str(server.inputs()))
+        with open(status) as f:
+            line = f.read()
+        check(line.startswith(f"state=error port={port} lan=0 message=no-capture "), line)
+        check(os.listdir(folder) == ["status"], str(os.listdir(folder)))
+    finally:
+        if server.proc.poll() is None:
+            server.stop()
+
+    # a stop with a viewer connected releases it too
+    os.remove(hang)
+    server = Server(tmp, env=env)
+    try:
+        c = server.client()
+        full_frame(c)
+    finally:
+        server.stop()
+    check(power()[-2:] == ["power hold", "power release"], str(power()))
 
 
 def video_files(tmp):

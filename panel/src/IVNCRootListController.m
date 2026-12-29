@@ -89,11 +89,14 @@ static BOOL save_prefs(const struct ivnc_prefs *prefs)
     size_t size = ivnc_prefs_xml(prefs, xml, sizeof xml);
     if (!size)
         return NO;
-    /* keys the panel does not know stay in the file */
+    /* keys the panel does not know stay in the file; "Scale" goes when the size
+     * is automatic */
     NSDictionary *ours = dictionary_from(xml, size), *old = read_prefs_file();
     NSData *merged = nil;
     if (ours && old) {
         NSMutableDictionary *all = [old mutableCopy];
+        if (prefs->half < 0)
+            [all removeObjectForKey:@"Scale"];
         [all addEntriesFromDictionary:ours];
         merged = [NSPropertyListSerialization dataWithPropertyList:all
             format:NSPropertyListXMLFormat_v1_0 options:0 error:NULL];
@@ -287,7 +290,8 @@ static void status_changed(CFNotificationCenterRef center, void *observer, CFStr
     [rows addObject:[self group:IVNCString(@"SIZE") footer:nil]];
     PSSpecifier *size = [self row:@"size" title:IVNCString(@"SIZE") cell:PSSegmentCell
                               set:@selector(setValue:specifier:) get:@selector(value:)];
-    [size setValues:@[@1, @0.5] titles:@[IVNCString(@"SIZE_FULL"), IVNCString(@"SIZE_HALF")]];
+    [size setValues:@[@0, @1, @0.5] titles:@[IVNCString(@"SIZE_AUTO"), IVNCString(@"SIZE_FULL"),
+                                             IVNCString(@"SIZE_HALF")]];
     [rows addObject:size];
 
     [rows addObject:[self group:nil footer:nil]];
@@ -380,7 +384,7 @@ static void status_changed(CFNotificationCenterRef center, void *observer, CFStr
     if ([key isEqualToString:@"quality"])
         return @(ivnc_quality_name(prefs.quality));
     if ([key isEqualToString:@"size"])
-        return prefs.half ? @0.5 : @1;
+        return prefs.half < 0 ? @0 : prefs.half ? @0.5 : @1;
     if ([key isEqualToString:@"fps"])
         return @(prefs.fps);
     if ([key isEqualToString:@"viewonly"])
@@ -413,7 +417,8 @@ static void status_changed(CFNotificationCenterRef center, void *observer, CFStr
     } else if (![value isKindOfClass:[NSNumber class]]) {
         return;
     } else if ([key isEqualToString:@"size"]) {
-        prefs.half = [value doubleValue] == 0.5;
+        double scale = [value doubleValue];
+        prefs.half = scale == 0.5 ? 1 : scale == 1 ? 0 : -1;
     } else if ([key isEqualToString:@"fps"]) {
         int fps = [value intValue];
         if (fps >= 1 && fps <= IVNC_FPS_MAX)

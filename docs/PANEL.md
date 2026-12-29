@@ -42,7 +42,9 @@ Created on the device by `postinst` (only if missing):
   short, 4 invalid characters, anything else failed. It writes
   `/var/mobile/Library/ivnc/passwd`, which the server also reads by default.
 - `ivncd --config <plist>`: keys `Enabled`, `Port`, `FPS` (1..30, default 20),
-  `Scale`, `ViewOnly`, `AllowLAN`, `Quality` (`fast`, `balanced`, `sharp`),
+  `Scale` (1 or 0.5; the panel's "Image size" writes it only for Full or Half,
+  and removes it for Automatic, where the server chooses by the screen; any
+  other value counts as Automatic), `ViewOnly`, `AllowLAN`, `Quality` (`fast`, `balanced`, `sharp`),
   `HardwareVideo` (default yes; a value that is not a boolean means no).
   Keys the panel does not know are kept when it rewrites the file.
   Exit 0 when disabled.

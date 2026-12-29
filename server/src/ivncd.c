@@ -9,6 +9,7 @@
 #include "screen.h"
 #include "settings.h"
 #include "status.h"
+#include "video_params.h"
 
 #include <rfb/rfb.h>
 #include <rfb/rfbregion.h>
@@ -63,6 +64,26 @@ extern void (*rfbJpegHook)(rfbClientPtr cl, int x, int y, int w, int h);
 static int idle_release_ms = 30000, lock_step_ms = 1000, handshake_ms = 10000;
 
 static volatile sig_atomic_t stop, reload, client_fd = -1, in_capture;
+static int capture_limit_s = 15;
+
+/* The watchdog. alarm() counts real time, which goes on while the device
+ * sleeps; the limit is meant in the time the program could run, which is that of
+ * mono_ms(). */
+static volatile uint64_t armed_at;
+static volatile unsigned limit_ms;
+
+static void arm(unsigned seconds)
+{
+    alarm(0);
+    armed_at = mono_ms();
+    limit_ms = seconds * 1000;
+    alarm(seconds);
+}
+
+static void disarm(void)
+{
+    alarm(0);
+}
 
 /* times in microseconds */
 struct meter { uint64_t total, max; unsigned n; };
@@ -80,8 +101,8 @@ static struct {
     rfbClientPtr client;
     char password[9];
     struct settings set;
-    int dev_width, dev_height, width, height, injecting;
-    uint32_t *fb, *frame, *full;
+    int dev_width, dev_height, width, height, half, injecting;
+    uint32_t *fb, *frame;
 
     uint64_t connected_at, last_capture, next_capture, still_since;
     int authenticated, have_frame, capture_open;
@@ -128,16 +149,30 @@ static void on_stop(int sig)
 }
 
 /* A peer stalled in the middle of a message: cut the connection, which ends the
- * blocking read. A capture that never returns: release the input and leave. */
+ * blocking read. A capture that never returns: say so, release the input and
+ * leave. */
 static void on_alarm(int sig)
 {
     (void)sig;
+    int saved = errno;
+    uint64_t passed = mono_ms() - armed_at;
+    if (passed + 100 < limit_ms) {             /* the device has slept */
+        alarm((unsigned)((limit_ms - passed + 999) / 1000));
+        errno = saved;
+        return;
+    }
     if (in_capture) {
+        static const char text[] = "screen capture or encoder stuck: giving up\n";
+        if (write(STDERR_FILENO, text, sizeof text - 1) < 0) {
+            /* nothing to do about it */
+        }
+        status_stuck();
         input_release_all();   /* best effort, the process is stuck */
         _exit(1);
     }
     if (client_fd >= 0)
         shutdown(client_fd, SHUT_RDWR);
+    errno = saved;
 }
 
 static void on_reload(int sig)
@@ -151,6 +186,8 @@ static void catch_signal(int sig, void (*handler)(int))
     struct sigaction sa;
     memset(&sa, 0, sizeof sa);
     sa.sa_handler = handler;
+    if (sig == SIGALRM)          /* an early one must not disturb anything */
+        sa.sa_flags = SA_RESTART;
     sigaction(sig, &sa, NULL);
 }
 
@@ -256,6 +293,7 @@ static void on_client_gone(rfbClientPtr cl)
         return;
     client_fd = -1;
     s.client = NULL;
+    power_hold(0);
     input_release_all();
     if (s.injecting)
         inj_keyboard_idle();
@@ -405,8 +443,9 @@ static void refine(uint64_t now)
 /* can this session be sent as H.264? */
 static int video_fits(void)
 {
-    return s.client && s.set.hardware && !s.no_h264 && !s.set.half && flow_h264() &&
-           s.client->format.bitsPerPixel == 32 && !(s.width & 1) && !(s.height & 1);
+    return s.client && s.set.hardware && !s.no_h264 && flow_h264() &&
+           s.client->format.bitsPerPixel == 32 && cap_video(s.half) &&
+           video_supports(s.width, s.height);
 }
 
 static int video_now(uint64_t now)
@@ -464,18 +503,16 @@ static int capture(void)
     uint64_t start = mono_ms();
     s.last_capture = start;
     in_capture = 1;
-    alarm(15);
-    int ok = s.capture_open || (s.capture_open = cap_open());
+    arm(capture_limit_s);
+    int ok = s.capture_open || (s.capture_open = cap_open(s.half));
     if (ok)
-        ok = cap_frame(s.set.half ? s.full : s.frame);
-    alarm(0);
+        ok = cap_frame(s.frame);
+    disarm();
     in_capture = 0;
     if (!ok) {
         s.next_capture = start + RETRY_INTERVAL_MS;
         return -1;
     }
-    if (s.set.half)
-        screen_halve(s.full, s.dev_width, s.dev_height, s.frame);
     s.captures++;
 
     int black = screen_is_black(s.frame, s.width, s.height);
@@ -580,7 +617,7 @@ static int write_hook(rfbClientPtr cl, int blocked)
     input_tick(mono_ms());
     if (blocked && cl->sock != RFB_INVALID_SOCKET) {
         uint64_t start = mono_ms();
-        alarm(20);
+        arm(20);
         while (cl->sock != RFB_INVALID_SOCKET) {
             fd_set readable, writable;
             FD_ZERO(&readable);
@@ -634,12 +671,12 @@ static void send_update(void)
     }
     int before = rfbStatGetSentBytes(cl);
     uint64_t start = mono_ms(), blocked = s.blocked_ms;
-    alarm(20);
+    arm(20);
     rfbWriteHook = write_hook;
     rfbJpegHook = jpeg_sent;
     rfbUpdateClient(cl);
     rfbWriteHook = NULL;
-    alarm(0);
+    disarm();
     cl->turboQualityLevel = quality;
 
     int bytes = rfbStatGetSentBytes(cl) - before;
@@ -709,12 +746,12 @@ static void send_video(const struct video_out *out)
     sraRgnMakeEmpty(cl->modifiedRegion);
 
     uint64_t start = mono_us();
-    alarm(20);
+    arm(20);
     rfbWriteHook = write_hook;
     int ok = rfbWriteExact(cl, (char *)head, sizeof head) > 0 &&
              rfbWriteExact(cl, (const char *)out->data, (int)out->len) > 0;
     rfbWriteHook = NULL;
-    alarm(0);
+    disarm();
     if (!ok) {
         rfbCloseClient(cl);
         return;
@@ -742,9 +779,9 @@ static int encode(int source, struct video_out *out)
 {
     uint64_t start = mono_us();
     in_capture = 1;
-    alarm(15);
+    arm(capture_limit_s);
     int rc = video_frame(source, out);
-    alarm(0);
+    disarm();
     in_capture = 0;
     uint64_t took = mono_us() - start;
     if (rc == 1)
@@ -763,8 +800,9 @@ static int encode(int source, struct video_out *out)
 
 static int bitrate(void)
 {
-    return s.set.quality >= QUALITY_SHARP ? 4000000 :
-           s.set.quality <= QUALITY_FAST ? 1000000 : 2000000;
+    int base = s.set.quality >= QUALITY_SHARP ? 4000000 :
+               s.set.quality <= QUALITY_FAST ? 1000000 : 2000000;
+    return video_bitrate(base, s.width, s.height);
 }
 
 /* One step of a video session. In motion the framebuffer goes straight to the
@@ -780,14 +818,14 @@ static int video_step(uint64_t now)
             close_video();
     }
     if (!s.video) {
-        if (!s.capture_open && !(s.capture_open = cap_open())) {
+        if (!s.capture_open && !(s.capture_open = cap_open(s.half))) {
             s.next_capture = now + RETRY_INTERVAL_MS;
             return 1;
         }
         in_capture = 1;
-        alarm(15);
+        arm(capture_limit_s);
         int opened = video_open(s.width, s.height, bitrate(), s.set.fps);
-        alarm(0);
+        disarm();
         in_capture = 0;
         if (!opened)
             return 0;
@@ -917,7 +955,7 @@ static void serve(void)
                 if (t >= 0 && t < wait)
                     wait = t ? t : 1;
             }
-            alarm(handshake_ms / 1000 + 1);
+            arm(handshake_ms / 1000 + 1);
         }
 
         /* take everything the client sent before spending time on a capture */
@@ -931,7 +969,7 @@ static void serve(void)
             n = rfbCheckFds(s.screen, 0);
             reap();
         }
-        alarm(0);
+        disarm();
         if (!s.client)
             continue;
 
@@ -948,6 +986,7 @@ static void serve(void)
         if (!s.authenticated) {
             s.authenticated = 1;
             fputs("client authenticated\n", stderr);
+            power_hold(1);
             report("connected", "ok");
         }
         flow_poll(s.client, now, active(now), !congested());
@@ -998,8 +1037,7 @@ static void stop_server(void)
     }
     free(s.fb);
     free(s.frame);
-    free(s.full);
-    s.fb = s.frame = s.full = NULL;
+    s.fb = s.frame = NULL;
     if (s.lossy)
         sraRgnDestroy(s.lossy);
     s.lossy = NULL;
@@ -1020,18 +1058,22 @@ static int start_server(void)
             return 0;
         }
     }
-    s.width = s.set.half ? s.dev_width / 2 : s.dev_width;
-    s.height = s.set.half ? s.dev_height / 2 : s.dev_height;
+    s.half = half_size(&s.set, s.dev_width, s.dev_height);
+    s.width = s.half ? s.dev_width / 2 : s.dev_width;
+    s.height = s.half ? s.dev_height / 2 : s.dev_height;
     size_t bytes = (size_t)s.width * s.height * 4;
     s.fb = calloc(1, bytes);
     s.frame = malloc(bytes);
-    s.full = s.set.half ? malloc((size_t)s.dev_width * s.dev_height * 4) : NULL;
     s.screen = rfbGetScreen(NULL, NULL, s.width, s.height, 8, 3, 4);
-    if (!s.fb || !s.frame || (s.set.half && !s.full) || !s.screen) {
+    if (!s.fb || !s.frame || !s.screen) {
         fputs("out of memory\n", stderr);
         return 0;
     }
-    input_init(s.width, s.height, idle_release_ms);
+    /* Retina screens have two pixels to the point */
+    int narrow = s.dev_width < s.dev_height ? s.dev_width : s.dev_height;
+    int scale = narrow >= 640 && narrow != 768 ? 2 : 1;
+    input_init(s.width, s.height, s.dev_width / scale, s.dev_height / scale,
+               idle_release_ms);
     s.lossy = sraRgnCreate();
 
     rfbScreenInfoPtr sc = s.screen;
@@ -1126,7 +1168,7 @@ static int keytest(int argc, char **argv)
     for (int t = 0; t < pause_ms && !stop; t += 100)
         usleep(100 * 1000);
 
-    input_init(320, 480, idle_release_ms);
+    input_init(320, 480, 320, 480, idle_release_ms);
     const unsigned char *p = (const unsigned char *)argv[4];
     int sent = 0;
     while (*p && !stop) {
@@ -1157,7 +1199,8 @@ static int usage(void)
           "  -f  captures per second, 1..30 (default 20; software encoding up to 20)\n"
           "  --no-status  do not write the state file of the settings panel\n"
           "  --h264  auto|off: the hardware encoder, for viewers that take H.264\n"
-          "  -s  0.5 halves width and height\n"
+          "  -s  0.5 halves width and height (the default on screens with more pixels\n"
+          "      than 1024x768)\n"
           "  --keyboard  " KEYBOARD_METHODS " (default " DEFAULT_KEYBOARD ")\n"
           "  --config  property list with Enabled, Port, FPS, Scale, ViewOnly, AllowLAN,\n"
           "            Quality; the other options override it, SIGHUP or the panel's\n"
@@ -1208,7 +1251,8 @@ static int apply_reload(const struct settings *cli, const char *passwd_path, int
         return 0;
     }
     int restart = next.port != s.set.port || next.lan != s.set.lan ||
-                  next.half != s.set.half || next.view_only != s.set.view_only ||
+                  half_size(&next, s.dev_width, s.dev_height) != s.half ||
+                  next.view_only != s.set.view_only ||
                   strcmp(password, s.password);
     if (restart)
         stop_server();
@@ -1308,6 +1352,8 @@ int main(int argc, char **argv)
         idle_release_ms = atoi(e);
     if ((e = getenv("IVNC_LOCK_MS")))
         lock_step_ms = atoi(e);
+    if ((e = getenv("IVNC_CAPTURE_S")))
+        capture_limit_s = atoi(e);
     if ((e = getenv("IVNC_HANDSHAKE_MS")))
         handshake_ms = atoi(e);
 #endif

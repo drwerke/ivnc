@@ -35,6 +35,7 @@
 "QUALITY_BALANCED" = "Media";
 "QUALITY_SHARP" = "Nítida";
 "SIZE" = "Tamaño";
+"SIZE_AUTO" = "Automático";
 "SIZE_FULL" = "Completo";
 "SIZE_HALF" = "Mitad";
 "FPS" = "Imágenes por seg.";

@@ -1,0 +1,15 @@
+iVNC, iOS 6.
+- A signal that interrupts the wait for the rest of a message is not an error:
+  ivncd's watchdog alarm also fires early, after the device has slept.
+
+--- a/src/libvncserver/sockets.c	2026-12-29 19:20:13.696533693 +0100
++++ b/src/libvncserver/sockets.c	2026-12-29 19:20:13.708533554 +0100
+@@ -727,6 +727,8 @@
+             tv.tv_sec = timeout / 1000;
+             tv.tv_usec = (timeout % 1000) * 1000;
+             n = select(sock+1, &fds, NULL, &fds, &tv);
++            if (n < 0 && errno == EINTR)
++                continue;
+             if (n < 0) {
+                 rfbLogPerror("ReadExact: select");
+                 return n;

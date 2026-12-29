@@ -33,6 +33,17 @@ SHIM uint32x2_t vorr_u32(uint32x2_t a, uint32x2_t b) { LANES(2) a.v[i] |= b.v[i]
 SHIM uint32x2_t vget_low_u32(uint32x4_t a) { uint32x2_t r = { { a.v[0], a.v[1] } }; return r; }
 SHIM uint32x2_t vget_high_u32(uint32x4_t a) { uint32x2_t r = { { a.v[2], a.v[3] } }; return r; }
 #define vget_lane_u32(a, n) ((a).v[n])
+SHIM uint32x4_t vcombine_u32(uint32x2_t a, uint32x2_t b)
+{
+    uint32x4_t r = { { a.v[0], a.v[1], b.v[0], b.v[1] } };
+    return r;
+}
+SHIM uint32x4x2_t vtrnq_u32(uint32x4_t a, uint32x4_t b)
+{
+    uint32x4x2_t r = { { { { a.v[0], b.v[0], a.v[2], b.v[2] } },
+                         { { a.v[1], b.v[1], a.v[3], b.v[3] } } } };
+    return r;
+}
 SHIM uint8x16_t vreinterpretq_u8_u32(uint32x4_t a)
 {
     uint8x16_t r;

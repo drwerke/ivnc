@@ -32,10 +32,12 @@ check(written == {"Enabled": True, "Port": 6001, "FPS": 30, "Scale": 0.5,
 check([type(written[k]) for k in ("Enabled", "Port", "FPS", "Scale")] == [bool, int, int, float],
       "written types")
 defaults = plist(sys.argv[1] + "/defaults.plist")
-check(defaults == {"Enabled": False, "Port": 5900, "FPS": 20, "Scale": 1, "ViewOnly": False,
+check(defaults == {"Enabled": False, "Port": 5900, "FPS": 20, "ViewOnly": False,
                    "AllowLAN": False, "Quality": "balanced",
                    "HardwareVideo": True}, "default values")
-check(type(defaults["Scale"]) is int and type(defaults["Enabled"]) is bool, "default types")
+check(type(defaults["Enabled"]) is bool, "default types")
+full = plist(sys.argv[1] + "/full.plist")
+check(full == dict(defaults, Scale=1) and type(full.get("Scale")) is int, "full size")
 
 # string tables: same keys and same format arguments everywhere
 line = re.compile(r'^"([A-Z_]+)" = "((?:[^"\\]|\\.)*)";$')

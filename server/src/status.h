@@ -11,6 +11,9 @@ void status_init(const char *folder);
 void status_set(const char *state, int port, int lan, const char *message);
 /* the encoding in use; rewrites the file when it changes */
 void status_codec(const char *codec);
+/* For a signal handler, before giving up on a stuck capture: leaves the file
+ * saying "error", "no-capture". Async-signal-safe. */
+void status_stuck(void);
 /* removes the file, unless it was left there to report an error */
 void status_end(void);
 

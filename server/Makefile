@@ -10,7 +10,7 @@ BIN = $(TC)/linux/iphone/bin
 SDK = $(TC)/iPhoneOS9.3.sdk
 OUT = build
 # the name changes with the patch set, so that a stale tree is never reused
-LVS = $(OUT)/libvncserver-r3
+LVS = $(OUT)/libvncserver-r4
 
 # the parts of LibVNCServer the server needs (no httpd, TLS, websockets,
 # file transfer, PNG or client)
@@ -21,9 +21,10 @@ LVS_C = $(addprefix libvncserver/, main rfbserver rfbregion auth sockets stats \
 LVS_INC = -I$(LVS)/include -I$(LVS)/src/common -I$(LVS)/src/libvncserver -Isrc
 
 SERVER = src/ivncd.c src/input_map.c src/screen.c src/screen_check.c src/passwd.c src/rfb_stubs.c \
-	src/settings.c src/status.c src/flow.c src/annexb.c
+	src/settings.c src/status.c src/flow.c src/annexb.c src/video_params.c
 SERVER_HDR = src/backend.h src/input_map.h src/screen.h src/passwd.h \
-	src/settings.h src/config.h src/status.h src/flow.h src/annexb.h
+	src/settings.h src/config.h src/status.h src/flow.h src/annexb.h \
+	src/video_params.h
 SERVER_ENT = ent-server.plist
 DEVICE = src/sym.c src/surface.c src/hid.c
 PROBE = src/main.c src/capture.c src/input.c $(DEVICE)
@@ -119,9 +120,14 @@ $(OUT)/host/annexb_test: tests/annexb_test.c src/annexb.c src/annexb.h Makefile
 	mkdir -p $(OUT)/host
 	$(HOSTCC) $(HOSTFLAGS) -Wall -Wextra -Isrc tests/annexb_test.c src/annexb.c -o $@
 
-test: host $(OUT)/host/neon_test $(OUT)/host/annexb_test
+$(OUT)/host/params_test: tests/params_test.c src/video_params.c src/video_params.h Makefile
+	mkdir -p $(OUT)/host
+	$(HOSTCC) $(HOSTFLAGS) -Wall -Wextra -Isrc tests/params_test.c src/video_params.c -o $@
+
+test: host $(OUT)/host/neon_test $(OUT)/host/annexb_test $(OUT)/host/params_test
 	$(OUT)/host/neon_test
 	$(OUT)/host/annexb_test
+	$(OUT)/host/params_test
 	python3 -B tests/run.py
 
 # check.sh: architecture, minimum system, imported symbols, no paths

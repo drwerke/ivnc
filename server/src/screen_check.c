@@ -8,6 +8,27 @@
 
 enum { RECTS = 64 };
 
+/* NEON against C, and C against what a quarter turn is */
+static int same_rotation(const uint32_t *in, int w, int h)
+{
+    size_t bytes = (size_t)w * h * 4;
+    uint32_t *a = malloc(bytes), *b = malloc(bytes);
+    int ok = a && b;
+    if (ok) {
+        memset(a, 0, bytes);
+        memset(b, 0, bytes);
+        screen_rotate(in, w, h, a);
+        screen_rotate_c(in, w, h, b);
+        ok = !memcmp(a, b, bytes);
+        for (int y = 0; ok && y < w; y++)          /* the output is h x w */
+            for (int x = 0; ok && x < h; x++)
+                ok = a[(size_t)y * h + x] == in[(size_t)x * w + (w - 1 - y)];
+    }
+    free(a);
+    free(b);
+    return ok;
+}
+
 static uint32_t next_random(uint32_t *state)
 {
     uint32_t x = *state;
@@ -40,11 +61,13 @@ int screen_check(unsigned seed, int rounds)
 {
     static const int sizes[][2] = {
         { 320, 480 }, { 160, 240 }, { 16, 16 }, { 17, 3 }, { 2, 2 }, { 35, 21 }, { 1, 1 },
+        { 100, 36 }, { 33, 70 }, { 512, 384 },
     };
     uint32_t state = seed | 1;
     int failures = 0;
     for (int round = 0; round < rounds; round++) {
-        int w = sizes[round % 7][0], h = sizes[round % 7][1];
+        int count = sizeof sizes / sizeof *sizes;
+        int w = sizes[round % count][0], h = sizes[round % count][1];
         size_t n = (size_t)w * h, bytes = n * 4;
         uint32_t *frame = malloc(bytes), *old = malloc(bytes);
         uint32_t *half = malloc(bytes), *half_c = malloc(bytes);
@@ -63,6 +86,8 @@ int screen_check(unsigned seed, int rounds)
         screen_halve(frame, w, h, half);
         screen_halve_c(frame, w, h, half_c);
         failures += memcmp(half, half_c, bytes) != 0;
+
+        failures += !same_rotation(frame, w, h);
 
         failures += !same_update(frame, old, w, h, RECTS);       /* no change */
         for (int i = next_random(&state) % 6; i >= 0; i--)       /* a few bits */
