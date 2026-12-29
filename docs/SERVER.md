@@ -136,6 +136,14 @@ viewer's preferred encoding.
 - In motion the framebuffer surface goes straight to the encoder, without a
   copy. When it has not changed for 150 ms (and at least every 2 s) a render
   capture follows, which puts right anything the framebuffer showed late.
+- What the hardware composes on its own, such as the camera preview and most
+  likely films, is pure black in the framebuffer. The share of black in each
+  framebuffer picture is compared with that of the last render capture: with
+  2.5% of the screen more, the picture is not sent and a render capture is taken
+  instead. If that shows no black there, only render captures are used (still
+  H.264, at a lower frame rate), and the framebuffer is tried again every 2 s
+  without sending what it cannot be trusted with. A screen with black on it is
+  also rendered every 2 s in motion, for what appears where it was black already.
 - On a still screen nothing is sent; after a moment the picture is sent once
   more without loss with Tight, band by band.
 - Quality sets the bit rate: fast 1, balanced 2, sharp 4 Mbit/s for 320x480.

@@ -1546,6 +1546,92 @@ def halved(screen, w, h):
     return out
 
 
+def group_overlay(tmp):
+    """What the framebuffer shows black, though the render does not: never sent."""
+    hole = os.path.join(tmp, "hole")
+    env = dict(video_files(tmp), IVNC_FAKE_HOLE=hole)
+    server = Server(tmp, env=env)
+    screens = [screen_bytes(i + 1) for i in range(8)]
+
+    def dark(screen, rows):
+        out = bytearray(screen)
+        out[rows.start * W * 4:rows.stop * W * 4] = bytes(len(rows) * W * 4)
+        return out
+
+    def black_in(rect, rows):
+        plane = pcm_luma(nal_units(rect[1])[-1])
+        return plane[rows.start * W:rows.stop * W] == bytes([16]) * (len(rows) * W)
+
+    def from_fb():
+        return len(server.events("video fb"))
+
+    def move(viewer, seconds, frames):
+        end, i = time.monotonic() + seconds, 0
+        while time.monotonic() < end:
+            server.screen(frames[i % len(frames)])
+            viewer.run(0.07)
+            i += 1
+        server.screen(frames[0])
+        viewer.run(0.6)
+
+    zone = range(96, 320)
+    try:
+        server.screen(screens[0])
+        v = Viewer(server)
+        v.run(0.5)
+        move(v, 1.5, screens)
+        check(from_fb() > 3, "no motion")
+
+        # the preview starts while in motion, and stays
+        sent, n = len(v.c.video), from_fb()
+        for i in range(10):
+            server.screen(screens[i % 8])
+            if i == 5:
+                put(hole, b"%d %d" % (zone.start, zone.stop))
+            v.run(0.07)
+        move(v, 3.0, screens)                # long enough to try again
+        got = v.c.video[sent:]
+        check(len(got) > 20, f"only {len(got)} frames with the preview")
+        check(not any(black_in(r, zone) for r in got), "a black hole was sent")
+        check(from_fb() - n <= 8, "framebuffer used with a hole in it")
+
+        # there before the motion starts
+        v.run(2.5)
+        sent, n = len(v.c.video), from_fb()
+        move(v, 1.5, screens)
+        check(len(v.c.video) - sent > 8 and from_fb() == n, "framebuffer not left alone")
+        check(not any(black_in(r, zone) for r in v.c.video[sent:]), "a black hole was sent")
+        check(shows(v.c.video[-1], screens[0]), "wrong picture")
+
+        # gone: the framebuffer is used again
+        os.remove(hole)
+        v.run(2.5)
+        n = from_fb()
+        move(v, 1.5, screens)
+        check(from_fb() - n > 5, "framebuffer not used again")
+
+        # black that is really there: one look, and the motion goes on
+        black = [dark(s, zone) for s in screens]
+        sent, n = len(v.c.video), from_fb()
+        move(v, 3.0, black)
+        check(from_fb() - n > 15, f"{from_fb() - n} framebuffer frames on a dark screen")
+        check(black_in(v.c.video[-1], zone) and shows(v.c.video[-1], black[0]),
+              "dark screen lost")
+
+        # a preview that appears where the screen was dark already
+        move(v, 1.0, black)
+        rows = range(320, 400)
+        put(hole, b"%d %d" % (rows.start, rows.stop))
+        sent = len(v.c.video)
+        move(v, 2.0, black)
+        check(not any(black_in(r, rows) for r in v.c.video[sent:]), "hole on a dark screen")
+
+        v.c.sock.close()
+        wait_for(lambda: "too black to be trusted" in server.stderr())
+    finally:
+        server.stop()
+
+
 def group_large(tmp):
     """A large panel mounted sideways: upright, half size unless chosen."""
     pw, ph = 1280, 960                       # upright 960x1280, half 480x640

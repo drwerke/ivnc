@@ -3,10 +3,13 @@
  * is sent as raw samples (I_PCM), so any decoder gives back the picture. The
  * output goes through the same conversion to Annex B as on the device.
  * $IVNC_FAKE_VIDEO names a file that may say "no" (no encoder), "break" (it
- * fails) or "nofb" (no framebuffer). */
+ * fails) or "nofb" (no framebuffer). $IVNC_FAKE_HOLE names a file with two row
+ * numbers: the framebuffer shows black between them, as it does where the
+ * hardware composes a camera preview or a film. */
 #include "annexb.h"
 #include "backend.h"
 #include "fake.h"
+#include "screen.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -133,6 +136,18 @@ static size_t parameter_sets(uint8_t *avcc)
     return a - avcc;
 }
 
+static void punch_hole(void)
+{
+    const char *path = getenv("IVNC_FAKE_HOLE");
+    FILE *f = path ? fopen(path, "r") : NULL;
+    int from, to;
+    if (!f)
+        return;
+    if (fscanf(f, "%d %d", &from, &to) == 2 && from >= 0 && from < to && to <= height)
+        memset(screen + (size_t)from * width, 0, (size_t)(to - from) * width * 4);
+    fclose(f);
+}
+
 static int clamp(int v)
 {
     return v < 1 ? 1 : v > 255 ? 255 : v;
@@ -199,10 +214,11 @@ int video_open(int w, int h, int bitrate, int fps)
     return is_open;
 }
 
-int video_frame(int source, struct video_out *out)
+int video_frame(int source, int max_black, struct video_out *out)
 {
     size_t pixels = (size_t)width * height;
     out->hash_us = 0;
+    out->black = 0;
     if (!is_open || told("break"))
         return -1;
     if (source == CAP_FB) {
@@ -211,14 +227,18 @@ int video_frame(int source, struct video_out *out)
         const char *other = getenv("IVNC_FAKE_FB");
         if (!(other && fake_read(other, screen, pixels)) && !fake_screen(screen, pixels))
             return -1;
+        punch_hole();
+        screen_sample(screen, (size_t)width * 4, width, height, 4, &out->black);
     } else if (!fake_screen(screen, pixels)) {
         return -1;
     }
     uint64_t hash = 1469598103934665603u;
     for (size_t i = 0; i < pixels; i++)
         hash = (hash ^ screen[i]) * 1099511628211u;
-    if (source == CAP_FB && hash == last_hash)
+    if (source == CAP_FB && hash == last_hash && max_black >= 0)
         return 0;
+    if (source == CAP_FB && out->black > max_black)
+        return -3;
     last_hash = hash;
 
     size_t room = pixels * 2 + 65536;
@@ -242,7 +262,7 @@ int video_frame(int source, struct video_out *out)
     if (body < 0)
         return -1;
     frame_number++;
-    *out = (struct video_out){ annexb, (size_t)(head + body), idr, 0 };
+    *out = (struct video_out){ annexb, (size_t)(head + body), idr, 0, out->black };
     fake_note(source == CAP_FB ? "video fb" : idr ? "video key" : "video render");
     return 1;
 }

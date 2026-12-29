@@ -8,8 +8,8 @@ computer and use it with mouse and keyboard. It is a separate program: nothing i
 
 ## Status
 
-**Early version, under development: no package has been released yet.** It is developed on an iPhone 3GS with iOS 6.1.6. "Tried"
-means used on that phone; everything else says so.
+**Early version, under development: no package has been released yet.** It is developed on an iPhone 3GS with iOS 6.1.6
+and tried on an iPad 4 with iOS 6.1.3. "Tried" means used on the 3GS; everything else says so.
 
 | Feature | Status |
 |---|---|
@@ -21,13 +21,13 @@ means used on that phone; everything else says so.
 | Settings page: changing port and password | Not tried yet |
 | Off by default; when off no process stays in memory | Tried |
 | English, Italian, German, French, Spanish | de/fr/es not reviewed by native speakers |
-| iPad with Retina display | **In progress.** On an iPad 4 (iOS 6.1.3) the server runs, but the picture is on its side and hardware video does not start |
+| iPad with Retina display | Tried briefly on an iPad 4: upright picture at half size (768x1024) by default, touches, Home, H.264 at about 15 frames per second. At full size only the software encoders are used, about 4 per second. Keyboard and wheel not tried there |
 
 ### Known problems
 
-- In the Camera app the picture flickers.
-- When the phone goes to sleep during a session the server may stop: turn iVNC off and on again.
-- The picture is always in the portrait layout of the panel: landscape apps appear rotated.
+- A connected viewer keeps the device awake, which uses the battery. The display can still turn off.
+- Films: only the camera preview was tried, other hardware video may behave differently.
+- The picture is always in the portrait layout: landscape apps appear rotated.
 - One viewer at a time, no clipboard, no sound.
 - Settings has to be closed from the app switcher after an update, or it shows the old page.
 

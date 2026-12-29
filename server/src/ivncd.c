@@ -54,6 +54,11 @@ enum {
     REENTER_MS = 2000,           /* after a pause one change is motion again */
     FB_PAUSE_MS = 10000,         /* when the framebuffer does not follow */
     VIDEO_RETRY_MS = 5000,       /* after the encoder failed */
+    /* what the hardware composes on its own (camera preview, films) is black
+     * in the framebuffer */
+    BLACK_MARGIN = 25,           /* thousandths of the screen */
+    BLACK_RECHECK_MS = 2000,     /* a dark screen in motion: render this often */
+    BLIND_PAUSE_MS = 2000,       /* before the framebuffer is tried again */
 };
 
 /* added to LibVNCServer by patches/performance */
@@ -90,7 +95,7 @@ struct meter { uint64_t total, max; unsigned n; };
 
 /* where the time goes while the screen is in motion */
 struct motion_profile {
-    unsigned periods, turns, polls, same, sent;
+    unsigned periods, turns, polls, same, sent, doubts, blind;
     uint64_t wall, cpu, started, cpu_started, last_sent;
     struct meter hash, encode, write, gap, oversleep, backlog, window, check, quiet,
                  outside;          /* changed render frames out of motion */
@@ -127,6 +132,9 @@ static struct {
     int key_wanted;               /* the viewer asked for everything again */
     int moving, run, correction, no_fb, stint, strikes;
     uint64_t quiet_since, checked_at, video_retry_at, fb_paused_until;
+    int black_ref;                /* thousandths: the truth, from the last render */
+    int black_strikes;            /* renders in a row that the framebuffer belied */
+    uint64_t rendered_at;
     unsigned video_frames, video_fb_frames;
     uint64_t video_bytes, video_us;
     uint64_t input_at, motion_ended;
@@ -275,6 +283,8 @@ static void print_profile(void)
             p->periods, p->wall / 1e6, p->turns, p->cpu / 1e4 / seconds);
     fprintf(stderr, "  framebuffer looks %u, unchanged %u; frames sent %u (%.1f/s)\n",
             p->polls, p->same, p->sent, p->sent / seconds);
+    fprintf(stderr, "  too black to be trusted %u times, not to be used %u\n", p->doubts,
+            p->blind);
     print_meter("hash", &p->hash);
     print_meter("encode", &p->encode);
     print_meter("write", &p->write);
@@ -376,7 +386,7 @@ static enum rfbNewClientAction on_new_client(rfbClientPtr cl)
     s.refines = s.updates = 0;
     s.update_bytes = s.encode_ms = 0;
     flow_reset();
-    s.moving = s.run = s.correction = s.key_wanted = s.no_fb = s.stint = s.strikes = 0;
+    s.moving = s.run = s.correction = s.key_wanted = s.no_fb = s.stint = s.strikes = s.black_strikes = 0;
     s.video_retry_at = s.fb_paused_until = 0;
     s.video_frames = s.video_fb_frames = 0;
     s.video_bytes = s.video_us = 0;
@@ -514,6 +524,8 @@ static int capture(void)
         return -1;
     }
     s.captures++;
+    s.rendered_at = start;
+    screen_sample(s.frame, (size_t)s.width * 4, s.width, s.height, 4, &s.black_ref);
 
     int black = screen_is_black(s.frame, s.width, s.height);
     struct rect rects[MAX_RECTS];
@@ -775,19 +787,19 @@ static void send_video(const struct video_out *out)
     status_codec("h264");
 }
 
-static int encode(int source, struct video_out *out)
+static int encode(int source, int max_black, struct video_out *out)
 {
     uint64_t start = mono_us();
     in_capture = 1;
     arm(capture_limit_s);
-    int rc = video_frame(source, out);
+    int rc = video_frame(source, max_black, out);
     disarm();
     in_capture = 0;
     uint64_t took = mono_us() - start;
     if (rc == 1)
         s.video_us += took;
     if (s.moving) {
-        if (source == CAP_FB) {
+        if (source == CAP_FB && max_black >= 0) {
             s.prof.polls++;
             s.prof.same += rc == 0;
             measure(&s.prof.hash, out->hash_us);
@@ -831,13 +843,17 @@ static int video_step(uint64_t now)
             return 0;
         s.video = s.reset_stream = 1;
     }
-    int quiet = 0, check = 0;
+    int quiet = 0, check = 0, doubt = 0;
     if (s.moving && !s.reset_stream) {
         s.prof.turns++;
         /* while the user is at it the motion needs no proof */
         check = now - s.checked_at >= MOTION_CHECK_MS && now - s.input_at >= INPUT_RECENT_MS;
-        if (!check) {
-            int rc = encode(CAP_FB, &out);
+        /* with black on the screen, the framebuffer could be hiding something
+         * behind black that was there before */
+        doubt = !check && s.black_ref > BLACK_MARGIN &&
+                now - s.rendered_at >= BLACK_RECHECK_MS;
+        if (!check && !doubt) {
+            int rc = encode(CAP_FB, s.black_ref + BLACK_MARGIN, &out);
             if (rc == -1)
                 return 0;
             s.last_capture = now;
@@ -847,14 +863,22 @@ static int video_step(uint64_t now)
                 s.stint++;
                 s.correction = 1;
                 s.video_fb_frames++;
+                s.black_strikes = 0;
+                if (out.black < s.black_ref)
+                    s.black_ref = out.black;
                 send_video(&out);
                 return 1;
             }
-            if (rc == -2)
-                s.no_fb = 1;
-            else if (now - s.quiet_since < QUIET_MS)
-                return 1;
-            quiet = 1;
+            if (rc == -3) {
+                doubt = 1;              /* not sent: ask the render server */
+                s.prof.doubts++;
+            } else {
+                if (rc == -2)
+                    s.no_fb = 1;
+                else if (now - s.quiet_since < QUIET_MS)
+                    return 1;
+                quiet = 1;
+            }
         }
     }
 
@@ -862,14 +886,14 @@ static int video_step(uint64_t now)
     int changed = capture();
     if (changed < 0)
         return 1;
-    if (!changed && !s.reset_stream && !s.correction) {
+    if (!changed && !s.reset_stream && !s.correction && !doubt) {
         s.run = 0;
         if (check)
             set_motion(0);
         send_update();                        /* the lossless refinement, if due */
         return 1;
     }
-    int rc = encode(CAP_RENDER, &out);
+    int rc = encode(CAP_RENDER, 0, &out);
     if (rc != 1)
         return 0;
     send_video(&out);
@@ -878,7 +902,25 @@ static int video_step(uint64_t now)
         measure(quiet ? &s.prof.quiet : &s.prof.check, mono_us() - render_start);
     else if (s.prof.periods && changed)
         measure(&s.prof.outside, mono_us() - render_start);
-    if (quiet) {
+    if (doubt) {
+        /* The render has just shown what is there: does the framebuffer, looked
+         * at again, still have more black than that? */
+        int look = encode(CAP_FB, -1, &out);
+        if (look == -1)
+            return 0;
+        s.quiet_since = s.changed_at = now;
+        if (look != -3 || out.black <= s.black_ref + BLACK_MARGIN) {
+            s.black_strikes = 0;
+        } else if (++s.black_strikes >= 2) {
+            /* twice, so not a screen that changed between the two looks; one
+             * strike is left, to give up at once if it is so again */
+            s.black_strikes = 1;
+            s.prof.blind++;
+            s.fb_paused_until = now + BLIND_PAUSE_MS;
+            set_motion(0);
+            s.run = 0;
+        }
+    } else if (quiet) {
         /* a framebuffer that never shows what renders do is left alone */
         if (s.stint || !changed)
             s.strikes = 0;

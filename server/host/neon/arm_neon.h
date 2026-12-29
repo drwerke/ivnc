@@ -26,6 +26,14 @@ SHIM uint32x4x2_t vld2q_u32(const uint32_t *p)
     return r;
 }
 SHIM uint32x4_t vdupq_n_u32(uint32_t x) { uint32x4_t r; LANES(4) r.v[i] = x; return r; }
+SHIM uint32x4_t vaddq_u32(uint32x4_t a, uint32x4_t b) { LANES(4) a.v[i] += b.v[i]; return a; }
+SHIM uint32x4_t vsubq_u32(uint32x4_t a, uint32x4_t b) { LANES(4) a.v[i] -= b.v[i]; return a; }
+SHIM uint32x4_t vmulq_n_u32(uint32x4_t a, uint32_t b) { LANES(4) a.v[i] *= b; return a; }
+SHIM uint32x4_t vceqq_u32(uint32x4_t a, uint32x4_t b)
+{
+    LANES(4) a.v[i] = a.v[i] == b.v[i] ? 0xffffffffu : 0;
+    return a;
+}
 SHIM uint32x4_t veorq_u32(uint32x4_t a, uint32x4_t b) { LANES(4) a.v[i] ^= b.v[i]; return a; }
 SHIM uint32x4_t vorrq_u32(uint32x4_t a, uint32x4_t b) { LANES(4) a.v[i] |= b.v[i]; return a; }
 SHIM uint32x4_t vandq_u32(uint32x4_t a, uint32x4_t b) { LANES(4) a.v[i] &= b.v[i]; return a; }

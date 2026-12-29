@@ -3,6 +3,7 @@
 #ifndef IVNC_SCREEN_H
 #define IVNC_SCREEN_H
 
+#include <stddef.h>
 #include <stdint.h>
 
 struct rect { int x, y, w, h; };
@@ -21,13 +22,19 @@ void screen_transform(const uint32_t *in, int width, int height, int half, int r
 int screen_update(const uint32_t *next, uint32_t *fb, int width, int height,
                   struct rect *rects, int max);
 int screen_is_black(const uint32_t *pixels, int width, int height);
+/* A look at every 'step'th row, four pixels at a time: returns a hash of them,
+ * and in 'black' how many in a thousand are pure black. 'stride' is in bytes. */
+uint64_t screen_sample(const uint32_t *pixels, size_t stride, int width, int height,
+                       int step, int *black);
 
-/* Halving, rotation, tile comparison and black detection use NEON where there
- * is any; these are the plain C versions they must agree with. */
+/* Halving, rotation, tile comparison, sampling and black detection use NEON
+ * where there is any; these are the plain C versions they must agree with. */
 void screen_halve_c(const uint32_t *in, int width, int height, uint32_t *out);
 void screen_rotate_c(const uint32_t *in, int width, int height, uint32_t *out);
 int screen_update_c(const uint32_t *next, uint32_t *fb, int width, int height,
                     struct rect *rects, int max);
+uint64_t screen_sample_c(const uint32_t *pixels, size_t stride, int width, int height,
+                         int step, int *black);
 int screen_is_black_c(const uint32_t *pixels, int width, int height);
 int screen_uses_neon(void);
 

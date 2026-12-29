@@ -281,6 +281,67 @@ int screen_is_black(const uint32_t *pixels, int width, int height)
 #endif
 }
 
+static uint64_t mix(const uint32_t acc[4])
+{
+    return ((uint64_t)(acc[0] ^ acc[3] * 2654435761u) << 32) | (acc[1] ^ acc[2] * 40503u);
+}
+
+static int thousandths(uint32_t black, int width, int height, int step)
+{
+    long looked = (long)((height + step - 1) / step) * (width & ~3);
+    return looked > 0 ? (int)(black * 1000ull / looked) : 0;
+}
+
+uint64_t screen_sample_c(const uint32_t *pixels, size_t stride, int width, int height,
+                         int step, int *black)
+{
+    uint32_t acc[4] = { 1, 1, 1, 1 }, count = 0;
+    for (int y = 0; y < height; y += step) {
+        const uint32_t *row = (const uint32_t *)((const char *)pixels + y * stride);
+        for (int x = 0; x + 4 <= width; x += 4)
+            for (int i = 0; i < 4; i++) {
+                uint32_t v = row[x + i];
+                acc[i] = acc[i] * 31 + v;
+                count += !(v & 0x00ffffff);
+            }
+    }
+    *black = thousandths(count, width, height, step);
+    return mix(acc);
+}
+
+#ifdef HAVE_NEON
+static uint64_t sample_neon(const uint32_t *pixels, size_t stride, int width, int height,
+                            int step, int *black)
+{
+    const uint32x4_t colour = vdupq_n_u32(0x00ffffff), zero = vdupq_n_u32(0);
+    uint32x4_t acc = vdupq_n_u32(1), count = zero;
+    for (int y = 0; y < height; y += step) {
+        const uint32_t *row = (const uint32_t *)((const char *)pixels + y * stride);
+        for (int x = 0; x + 4 <= width; x += 4) {
+            uint32x4_t v = vld1q_u32(row + x);
+            acc = vaddq_u32(vmulq_n_u32(acc, 31), v);
+            /* a lane of all ones is -1 */
+            count = vsubq_u32(count, vceqq_u32(vandq_u32(v, colour), zero));
+        }
+    }
+    uint32_t a[4], c[4];
+    vst1q_u32(a, acc);
+    vst1q_u32(c, count);
+    *black = thousandths(c[0] + c[1] + c[2] + c[3], width, height, step);
+    return mix(a);
+}
+#endif
+
+uint64_t screen_sample(const uint32_t *pixels, size_t stride, int width, int height,
+                       int step, int *black)
+{
+#ifdef HAVE_NEON
+    return sample_neon(pixels, stride, width, height, step, black);
+#else
+    return screen_sample_c(pixels, stride, width, height, step, black);
+#endif
+}
+
 int screen_uses_neon(void)
 {
 #ifdef HAVE_NEON

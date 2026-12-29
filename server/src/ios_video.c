@@ -7,17 +7,20 @@
 #include "annexb.h"
 #include "backend.h"
 #include "ios_video.h"
+#include "screen.h"
 #include "video_params.h"
 
 #include <CoreMedia/CoreMedia.h>
 #include <CoreVideo/CoreVideo.h>
-#include <arm_neon.h>
 
 #define FW_VIDEOTOOLBOX "/System/Library/PrivateFrameworks/VideoToolbox.framework/VideoToolbox"
 #define FW_COREMEDIA "/System/Library/Frameworks/CoreMedia.framework/CoreMedia"
 #define FW_COREVIDEO "/System/Library/Frameworks/CoreVideo.framework/CoreVideo"
 
-/* a scaled copy is cached memory: it can be looked at more closely */
+/* Changes are looked for in every few rows: the framebuffer is not cached and
+ * reading it all would cost as much as a copy; what is missed, the render capture
+ * that follows a quiet moment finds. A scaled copy is cached memory: it can be
+ * looked at more closely. */
 enum { SAMPLE_ROWS = 4, SCALED_SAMPLE_ROWS = 2, WRAPPED = 4 };
 
 typedef void *SessionRef;
@@ -212,25 +215,10 @@ static SurfaceRef shown(void)
     return s;
 }
 
-/* A hash of every few rows, 16 bytes at a time: the framebuffer is not cached
- * and reading it all would cost as much as a copy. What it misses, the render
- * capture that follows a quiet moment finds. */
-static uint64_t sample_hash(const unsigned char *base, size_t stride, int step)
-{
-    uint32x4_t acc = vdupq_n_u32(1);
-    for (int y = 0; y < height; y += step) {
-        const uint32_t *row = (const uint32_t *)(base + y * stride);
-        for (int x = 0; x + 4 <= width; x += 4)
-            acc = vaddq_u32(vmulq_n_u32(acc, 31), vld1q_u32(row + x));
-    }
-    uint32x2_t low = vget_low_u32(acc), high = vget_high_u32(acc);
-    return ((uint64_t)(vget_lane_u32(low, 0) ^ vget_lane_u32(high, 1) * 2654435761u) << 32) |
-           (vget_lane_u32(low, 1) ^ vget_lane_u32(high, 0) * 40503u);
-}
-
-int video_frame(int source, struct video_out *out)
+int video_frame(int source, int max_black, struct video_out *out)
 {
     out->hash_us = 0;
+    out->black = 0;
     uint32_t hash_us = 0;
     if (!session)
         return -1;
@@ -250,11 +238,14 @@ int video_frame(int source, struct video_out *out)
         if (surf.Lock(s, LOCK_READONLY, NULL))
             return -2;
         const unsigned char *base = surf.GetBaseAddress(s);
-        uint64_t hash = base ? sample_hash(base, surf.GetBytesPerRow(s), step) : 0;
+        uint64_t hash = base ? screen_sample((const uint32_t *)base, surf.GetBytesPerRow(s),
+                                             width, height, step, &out->black) : 0;
         surf.Unlock(s, LOCK_READONLY, NULL);
         out->hash_us = hash_us = (uint32_t)(mono_us() - looked);
-        if (fb_hash_known && hash == fb_hash)
+        if (fb_hash_known && hash == fb_hash && max_black >= 0)
             return 0;
+        if (out->black > max_black)
+            return -3;                       /* not remembered: not sent */
         fb_hash = hash;
         fb_hash_known = 1;
     } else {
@@ -280,7 +271,7 @@ int video_frame(int source, struct video_out *out)
         return -1;
     }
     frames++;
-    *out = (struct video_out){ output, (size_t)result.len, result.key, hash_us };
+    *out = (struct video_out){ output, (size_t)result.len, result.key, hash_us, out->black };
     return 1;
 }
 

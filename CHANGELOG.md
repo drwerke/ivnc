@@ -2,8 +2,12 @@
 
 ## 0.1.2 (unreleased)
 
-Tried on an iPhone 3GS with iOS 6.1.6.
+Tried on an iPhone 3GS with iOS 6.1.6 and briefly on an iPad 4 with iOS 6.1.3.
 
+- iPad with Retina display: upright picture, half size by default, H.264 level chosen by the size.
+- The device does not go to sleep while a viewer is connected, and its sleep no longer stops the server.
+- The camera preview no longer flickers.
+- Settings page: image size Automatic, Full or Half.
 - Hardware H.264 video, with a switch to go back to the software encoders.
 - The screen is compared with NEON code; what went out as JPEG is sent again without losses once the screen is still.
 - Fence and ContinuousUpdates: updates leave without waiting for a request, and nothing piles up on a slow network.

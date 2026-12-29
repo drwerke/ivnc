@@ -29,6 +29,27 @@ static int same_rotation(const uint32_t *in, int w, int h)
     return ok;
 }
 
+/* NEON against C, with padded rows; black pixels are counted */
+static int same_sample(const uint32_t *in, int w, int h, int step)
+{
+    size_t stride = (size_t)(w + 5) * 4;
+    uint32_t *padded = calloc(h, stride);
+    if (!padded)
+        return 0;
+    for (int y = 0; y < h; y++)
+        memcpy(padded + (size_t)y * (w + 5), in + (size_t)y * w, (size_t)w * 4);
+    int a = -1, b = -2;
+    int ok = screen_sample(padded, stride, w, h, step, &a) ==
+             screen_sample_c(padded, stride, w, h, step, &b) && a == b;
+    long black = 0, looked = 0;
+    for (int y = 0; y < h; y += step)
+        for (int x = 0; x < (w & ~3); x++, looked++)
+            black += !(in[(size_t)y * w + x] & 0x00ffffff);
+    ok = ok && a == (looked ? (int)(black * 1000 / looked) : 0);
+    free(padded);
+    return ok;
+}
+
 static uint32_t next_random(uint32_t *state)
 {
     uint32_t x = *state;
@@ -88,6 +109,10 @@ int screen_check(unsigned seed, int rounds)
         failures += memcmp(half, half_c, bytes) != 0;
 
         failures += !same_rotation(frame, w, h);
+        for (size_t i = 0; i < n; i += 1 + next_random(&state) % 7)
+            frame[i] &= 0xff000000u;                             /* some black */
+        failures += !same_sample(frame, w, h, 1 + round % 4);
+        memcpy(frame, old, bytes);
 
         failures += !same_update(frame, old, w, h, RECTS);       /* no change */
         for (int i = next_random(&state) % 6; i >= 0; i--)       /* a few bits */

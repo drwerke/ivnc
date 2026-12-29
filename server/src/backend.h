@@ -22,15 +22,24 @@ void cap_close(void);                    /* frees the surface */
 
 /* Hardware H.264 of the screen, without a copy in between. */
 enum { CAP_RENDER, CAP_FB };
-struct video_out { const unsigned char *data; size_t len; int key; uint32_t hash_us; };
+struct video_out {
+    const unsigned char *data;
+    size_t len;
+    int key;
+    uint32_t hash_us;
+    int black;             /* CAP_FB: pure black pixels, in thousandths */
+};
 /* 0 if the encoder cannot be had now. The first frame of a session is a key
  * frame. Needs cap_open. */
 int video_open(int width, int height, int bitrate, int fps);
 /* out->hash_us, the time spent looking for a change, is set in every case.
  * CAP_RENDER encodes what the last cap_frame rendered. CAP_FB encodes what the
- * framebuffer shows, and returns 0 if it looks as the last time.
- * 1: a frame in *out, Annex B; -1: the encoder failed; -2: no framebuffer. */
-int video_frame(int source, struct video_out *out);
+ * framebuffer shows, and returns 0 if it looks as the last time. A framebuffer
+ * picture with more than max_black thousandths of black is not encoded; -1 for
+ * max_black only looks.
+ * 1: a frame in *out, Annex B; -1: the encoder failed; -2: no framebuffer;
+ * -3: too black, out->black says how much. */
+int video_frame(int source, int max_black, struct video_out *out);
 void video_close(void);                  /* before cap_close */
 
 /* x and y are fractions (0..1) of the upright picture: the portrait layout of
