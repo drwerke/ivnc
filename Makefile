@@ -27,6 +27,9 @@ deb: server panel
 	cp packaging/control $(STAGE)/DEBIAN/control
 	cp THIRD_PARTY.md $(STAGE)/Library/PreferenceBundles/iVNC.bundle/THIRD_PARTY.txt
 	cp server/build/ivncd $(STAGE)/usr/libexec/ivncd
+	(cd $(STAGE) && find . -type f ! -path './DEBIAN/*' | sed 's|^\./||' | LC_ALL=C sort | \
+		xargs -d '\n' md5sum) > build/md5sums
+	mv build/md5sums $(STAGE)/DEBIAN/md5sums
 	find $(STAGE) -type d -exec chmod 755 {} +
 	find $(STAGE) -type f -exec chmod 644 {} +
 	chmod 755 $(STAGE)/usr/libexec/ivncd $(STAGE)/DEBIAN/postinst $(STAGE)/DEBIAN/prerm \

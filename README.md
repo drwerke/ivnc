@@ -6,9 +6,15 @@ computer and use it with mouse and keyboard. It is a separate program: nothing i
 > **VNC is not encrypted.** By default iVNC only accepts connections through an SSH tunnel. Access from Wi-Fi is a switch, with a
 > warning: use it only on networks you trust.
 
+| | | |
+|---|---|---|
+| ![Settings page: on, state, address, password](docs/images/settings-top.png) | ![Quality, hardware video, image size](docs/images/settings-video.png) | ![How to connect](docs/images/settings-connect.png) |
+
+The address in the pictures is an example.
+
 ## Status
 
-**Early version, under development: no package has been released yet.** It is developed on an iPhone 3GS with iOS 6.1.6
+**Early version.** It is developed on an iPhone 3GS with iOS 6.1.6
 and tried on an iPad 4 with iOS 6.1.3. "Tried" means used on the 3GS; everything else says so.
 
 | Feature | Status |
@@ -33,8 +39,12 @@ and tried on an iPad 4 with iOS 6.1.3. "Tried" means used on the 3GS; everything
 
 ## Install
 
-There is no package to download yet: build it (below), copy it to the phone and run `dpkg -i`. It needs a jailbreak,
-PreferenceLoader (in Cydia) and iOS 6.
+It needs a jailbreak, iOS 6 and PreferenceLoader, which Cydia installs by itself.
+
+- In Cydia add the source `https://drwerke.github.io/cydia/` and install **iVNC**; or
+- download the `.deb` from [Releases](https://github.com/drwerke/ivnc/releases), copy it to the device and run `dpkg -i` as root.
+
+If Settings was open, close it from the app switcher and open it again.
 
 ## Use
 

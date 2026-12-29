@@ -1,8 +1,8 @@
 # Changelog
 
-## 0.1.2 (unreleased)
+## 0.1.2 (2026-12-29)
 
-Tried on an iPhone 3GS with iOS 6.1.6 and briefly on an iPad 4 with iOS 6.1.3.
+First release. Tried on an iPhone 3GS with iOS 6.1.6 and briefly on an iPad 4 with iOS 6.1.3.
 
 - iPad with Retina display: upright picture, half size by default, H.264 level chosen by the size.
 - The device does not go to sleep while a viewer is connected, and its sleep no longer stops the server.
@@ -13,12 +13,12 @@ Tried on an iPhone 3GS with iOS 6.1.6 and briefly on an iPad 4 with iOS 6.1.3.
 - Fence and ContinuousUpdates: updates leave without waiting for a request, and nothing piles up on a slow network.
 - Settings page: frames per second up to 30.
 
-## 0.1.1 (unreleased)
+## 0.1.1 (not released)
 
 - Page in Settings, in five languages: on and off, state, password, Wi-Fi access, quality, size, port.
 - Tight with JPEG (libjpeg-turbo with NEON).
 - Keyboard: text reaches the app in front, accents and the euro sign included.
 
-## 0.1.0 (unreleased)
+## 0.1.0 (not released)
 
 - First server: screen, touches, Home and lock, password, only through an SSH tunnel.
