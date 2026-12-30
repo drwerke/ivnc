@@ -15,7 +15,8 @@ The address in the pictures is an example.
 ## Status
 
 **Early version.** It is developed on an iPhone 3GS with iOS 6.1.6
-and tried on an iPad 4 with iOS 6.1.3. "Tried" means used on the 3GS; everything else says so.
+and tried on an iPad 4 with iOS 6.1.3. "Tried" means used and checked on the 3GS; "Reported working" means used without
+measurements; everything else says so.
 
 | Feature | Status |
 |---|---|
@@ -24,15 +25,16 @@ and tried on an iPad 4 with iOS 6.1.3. "Tried" means used on the 3GS; everything
 | Hardware H.264 video, for viewers that support it (TigerVNC does) | Tried: 12-14 frames per second while pages move |
 | Software encoders (Tight with JPEG, ZRLE and others) for all other viewers | Tried: about 9 frames per second while pages move |
 | Settings page: on and off, state, Wi-Fi access, quality, hardware video | Tried |
-| Settings page: changing port and password | Not tried yet |
+| Settings page: changing port and password | Tried. If the new port is taken, the page shows the error and iVNC waits for another port |
+| Restart of the device with iVNC on: it comes back by itself | Reported working |
 | Off by default; when off no process stays in memory | Tried |
 | English, Italian, German, French, Spanish | de/fr/es not reviewed by native speakers |
-| iPad with Retina display | Tried briefly on an iPad 4: upright picture at half size (768x1024) by default, touches, Home, H.264 at about 15 frames per second. At full size only the software encoders are used, about 4 per second. Keyboard and wheel not tried there |
+| iPad with Retina display | Tried briefly on an iPad 4: upright picture at half size (768x1024) by default, touches, Home, H.264 at about 15 frames per second. At full size only the software encoders are used, about 4 per second. Keyboard and wheel: reported working |
 
 ### Known problems
 
 - A connected viewer keeps the device awake, which uses the battery. The display can still turn off.
-- Films: only the camera preview was tried, other hardware video may behave differently.
+- Films: the camera preview was tried; a full screen film was reported to show without flicker, without measurements.
 - The picture is always in the portrait layout: landscape apps appear rotated.
 - One viewer at a time, no clipboard, no sound.
 - Settings has to be closed from the app switcher after an update, or it shows the old page.
@@ -60,6 +62,20 @@ If Settings was open, close it from the app switcher and open it again.
 
 If the picture has problems, turn off "Hardware Video". Change the default passwords of `root` and `mobile` before you leave SSH
 reachable.
+
+## Enhanced compatibility with VNCview
+
+[VNCview](https://github.com/drwerke/VNCview) is a VNC viewer for iOS 6 by the same author: see and use one device from another,
+for example the iPhone from the iPad. Any VNC server works with it; with iVNC it does more:
+
+- It recognizes iVNC by its desktop name and switches by itself to direct touch (a setting for each server: Automatic,
+  Computer, iOS). One finger taps, swipes and scrolls as on the device; two fingers zoom and move the local view.
+- A bar with Home (held as long as the finger, so double click and Siri work; iVNC holds it 5 s at most) and Lock.
+- Tight with JPEG, ZRLE and the other software encoders. VNCview does not decode H.264: iVNC uses the software encoders for it
+  by itself. Big screens are sent at half size by default (see [docs/SERVER.md](docs/SERVER.md)).
+
+Checked on a computer with both programs (identical pixels in Tight, ZRLE, Hextile, Zlib and Raw) and used to see an iPhone 3GS
+from an iPad 4.
 
 ## Privacy and security
 
