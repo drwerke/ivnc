@@ -78,6 +78,11 @@ for example the iPhone from the iPad. Any VNC server works with it; with iVNC it
 Checked on a computer with both programs (identical pixels in Tight, ZRLE, Hextile, Zlib and Raw) and used to see an iPhone 3GS
 from an iPad 4.
 
+VNCview 0.3.0 and later use Fence and ContinuousUpdates: updates leave without waiting for a request, and with Network set to
+Automatic iVNC adapts how many travel at the same time to the round trip. With a simulated 150 ms round trip on a computer this
+gave 15-20 updates per second instead of 13 with requests sent ahead; not measured on the devices yet. VNCview 0.2.0 sends
+requests ahead without Fence, so the Network setting makes no difference for it.
+
 ## Privacy and security
 
 - No analytics, no connections started by the program. Typed text and passwords are never logged.
