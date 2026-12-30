@@ -1,6 +1,6 @@
 Package: io.github.drwerke.ivnc
 Name: iVNC
-Version: 0.1.3~test1
+Version: 0.1.3
 Architecture: iphoneos-arm
 Section: Networking
 Depends: firmware (>= 6.0), firmware (<< 7.0), preferenceloader

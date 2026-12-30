@@ -1,4 +1,4 @@
-# iVNC 0.1.2
+# iVNC 0.1.3
 
 A VNC server for jailbroken devices with **iOS 6** (armv7), with its own page in Settings. See the screen of the phone on the
 computer and use it with mouse and keyboard. It is a separate program: nothing is injected into SpringBoard.
@@ -25,6 +25,7 @@ measurements; everything else says so.
 | Hardware H.264 video, for viewers that support it (TigerVNC does) | Tried: 12-14 frames per second while pages move |
 | Software encoders (Tight with JPEG, ZRLE and others) for all other viewers | Tried: about 9 frames per second while pages move |
 | Settings page: on and off, state, Wi-Fi access, quality, hardware video | Tried |
+| Settings page: Network (Automatic, Fast, Slow) | Tried: it changes without disconnecting. Speed measured on a computer with a simulated 150 ms round trip: 15-20 updates per second instead of 5-10 |
 | Settings page: changing port and password | Tried. If the new port is taken, the page shows the error and iVNC waits for another port |
 | Restart of the device with iVNC on: it comes back by itself | Reported working |
 | Off by default; when off no process stays in memory | Tried |
@@ -89,7 +90,7 @@ from an iPad 4.
 ## Build (Linux)
 
     tools/setup_toolchain.sh     # once: cross toolchain and SDK in toolchain/ (about 150 MB, checked)
-    make deb                     # build/io.github.drwerke.ivnc_0.1.2_iphoneos-arm.deb
+    make deb                     # build/io.github.drwerke.ivnc_0.1.3_iphoneos-arm.deb
     make test                    # tests on this computer
     make check                   # architecture, minimum system, symbols, paths, personal data
 

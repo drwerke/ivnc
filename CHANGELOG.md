@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.3 (2026-12-30)
+
+- Settings page: Network, Automatic (default), Fast or Slow. On links with a long round trip more updates travel at the
+  same time: with a simulated 150 ms round trip 15-20 updates per second instead of 5-10 (measured on a computer).
+  Automatic follows the shortest recent round trip, so a link that is only short of bandwidth keeps the low delay of Fast.
+- `ivncd --network auto|fast|slow`.
+- Tried on an iPhone 3GS: the page, and changing Network while a viewer is connected. Speed on the device not measured yet.
+
 ## 0.1.2 (2026-12-29)
 
 First release. Tried on an iPhone 3GS with iOS 6.1.6 and briefly on an iPad 4 with iOS 6.1.3.
