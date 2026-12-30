@@ -45,7 +45,8 @@ Created on the device by `postinst` (only if missing):
   `Scale` (1 or 0.5; the panel's "Image size" writes it only for Full or Half,
   and removes it for Automatic, where the server chooses by the screen; any
   other value counts as Automatic), `ViewOnly`, `AllowLAN`, `Quality` (`fast`, `balanced`, `sharp`),
-  `HardwareVideo` (default yes; a value that is not a boolean means no).
+  `HardwareVideo` (default yes; a value that is not a boolean means no),
+  `Network` (`auto`, `fast`, `slow`; default and any other value: `auto`).
   Keys the panel does not know are kept when it rewrites the file.
   Exit 0 when disabled.
 - Reads the file again on the Darwin notification `io.github.drwerke.ivnc/changed`.

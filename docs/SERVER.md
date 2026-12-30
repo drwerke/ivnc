@@ -12,7 +12,7 @@ through an SSH tunnel.
     ivncd passwd                 # asked on the terminal, or one line on stdin
     ivncd passwd --stdin         # one line, no questions (see below)
     ivncd                        # foreground; Ctrl+C stops it
-    ivncd [-p port] [-f fps] [-s 1|0.5] [--view-only] [--lan] [--h264 auto|off]
+    ivncd [-p port] [-f fps] [-s 1|0.5] [--view-only] [--lan] [--h264 auto|off] [--network auto|fast|slow]
           [--config FILE] [--passwd-file FILE]
 
 From the computer:
@@ -27,6 +27,7 @@ From the computer:
 | `--h264` | `auto` (default) or `off`: the hardware encoder, see below |
 | `--no-status` | with `--config`, leave the state file alone (for tests beside an installed server) |
 | `-s 1|0.5` | full size, or half width and height; if not said, half on screens with more pixels than 1024x768 |
+| `--network` | `auto` (default), `fast` (low latency) or `slow` (smoother on slow links): how much may be in flight with continuous updates, see `Network` below |
 | `--view-only` | ignore pointer and keys |
 | `--lan` | listen on every IPv4 interface. Unencrypted: screen and keystrokes can be read by others on the network |
 | `--config` | read a property list, see below |
@@ -202,6 +203,7 @@ iVNC page in Settings (`panel/`). Order: defaults, file, command line.
 | `AllowLAN` | boolean | NO |
 | `Quality` | `fast`, `balanced`, `sharp`: highest JPEG quality 50, 75, 92; H.264 at 1, 2, 4 Mbit/s | `balanced` |
 | `HardwareVideo` | boolean; NO (also if present but not a boolean) uses the software encoders only | YES |
+| `Network` | `auto`, `fast`, `slow`: updates not yet acknowledged, for viewers with fences, and the bytes in flight below which another one is sent. `fast`: 2 and 64 KB. `slow`: 4 and 384 KB. `auto`: 2, one more for each 50 ms of base round trip (the shortest ping of the last 2 to 4 s, so that time spent in queues counts as little as possible), at most 4 (64, 224, 384 KB) | `auto` (also for a wrong value) |
 
 The settings panel writes `Scale` only if Full or Half is chosen there (a panel
 of before that always wrote it, and its value counts as the user's choice). A
@@ -210,7 +212,7 @@ takes the safe choice; only a real boolean `true` enables anything. A file that
 cannot be read is tried again after 300 ms. SIGHUP, or the Darwin notification
 `io.github.drwerke.ivnc/changed`, reads the file and the password again: disabled means a clean exit, a change of
 port, LAN access, scale, view only or password drops the client and reopens the
-listener, a change of FPS or Quality applies to the running session. Without `--config`,
+listener, a change of FPS, Quality or Network applies to the running session. Without `--config`,
 SIGHUP stops the server. The password is never taken from this file.
 
 ### For the panel and launchd

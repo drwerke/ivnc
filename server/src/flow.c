@@ -15,8 +15,6 @@ enum {
 
     BLOCK_BEFORE = 1, BLOCK_AFTER = 2,
 
-    MAX_UPDATES = 2,             /* not acknowledged at the same time */
-    MAX_BYTES = 64 * 1024,       /* a second one only if they are below this */
     PING_MS = 40,                /* the radio sleeps after longer pauses */
     MAX_PINGS = 12,
     GIVE_UP_MS = 5000,           /* a fence this old will not come back */
@@ -37,7 +35,16 @@ static struct {
     int bytes_in_flight;
     uint64_t last_sent;
     struct flow_stats stats;
+    struct flow_base base;       /* round trip of the pings, without queueing */
 } f;
+
+/* a setting, not part of a client: flow_reset leaves it */
+static enum flow_network network = FLOW_AUTO;
+
+void flow_set_network(enum flow_network mode)
+{
+    network = mode;
+}
 
 void flow_reset(void)
 {
@@ -105,6 +112,9 @@ static void answered(const unsigned char *payload, int len, uint64_t now)
     f.stats.delay_ms += ms;
     if (ms > f.stats.worst_ms)
         f.stats.worst_ms = ms;
+    /* only pings: the fence of an update also waits for the update to arrive */
+    if (!update)
+        flow_base_sample(&f.base, now, ms);
     /* answers come in order: the earlier ones are over too */
     while (*done != number + 1) {
         if (update)
@@ -123,7 +133,10 @@ int flow_window_open(uint64_t now)
         f.bytes_in_flight = 0;
         return 1;
     }
-    return waiting < MAX_UPDATES && f.bytes_in_flight < MAX_BYTES;
+    unsigned updates;
+    int bytes;
+    flow_window_for(network, flow_base_rtt(&f.base), &updates, &bytes);
+    return waiting < updates && f.bytes_in_flight < bytes;
 }
 
 void flow_update_sent(rfbClientPtr cl, int bytes, uint64_t now)

@@ -15,6 +15,7 @@ enum { IVNC_PORT_DEFAULT = 5900, IVNC_PORT_MIN = 1024, IVNC_PORT_MAX = 65535,
 /* ---- preferences ---- */
 
 enum ivnc_quality { IVNC_FAST, IVNC_BALANCED, IVNC_SHARP };
+enum ivnc_network { IVNC_NET_AUTO, IVNC_NET_FAST, IVNC_NET_SLOW };
 
 struct ivnc_prefs {
     int enabled, port, fps;
@@ -22,11 +23,12 @@ struct ivnc_prefs {
     int view_only, lan;
     enum ivnc_quality quality;
     int hardware;           /* H.264 encoder of the device */
+    enum ivnc_network network;  /* updates in flight: see the server */
 };
 
 enum ivnc_key { IVNC_K_ENABLED, IVNC_K_PORT, IVNC_K_FPS, IVNC_K_SCALE,
                 IVNC_K_VIEW_ONLY, IVNC_K_ALLOW_LAN, IVNC_K_QUALITY,
-                IVNC_K_HARDWARE, IVNC_KEYS };
+                IVNC_K_HARDWARE, IVNC_K_NETWORK, IVNC_KEYS };
 
 extern const char *const ivnc_key_names[IVNC_KEYS];
 
@@ -43,6 +45,7 @@ struct ivnc_prefs ivnc_prefs_defaults(void);
 /* wrong types and values out of range take the safe choice */
 struct ivnc_prefs ivnc_prefs_from_values(const struct ivnc_value v[IVNC_KEYS]);
 const char *ivnc_quality_name(enum ivnc_quality q);
+const char *ivnc_network_name(enum ivnc_network n);
 /* XML property list, without "Scale" for the automatic size; returns its length, 0 if 'out' is too small */
 size_t ivnc_prefs_xml(const struct ivnc_prefs *p, char *out, size_t size);
 

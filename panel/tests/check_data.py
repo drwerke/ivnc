@@ -28,13 +28,13 @@ def plist(path):
 written = plist(sys.argv[1] + "/written.plist")
 check(written == {"Enabled": True, "Port": 6001, "FPS": 30, "Scale": 0.5,
                   "ViewOnly": True, "AllowLAN": True, "Quality": "fast",
-                  "HardwareVideo": False}, "written values")
+                  "HardwareVideo": False, "Network": "slow"}, "written values")
 check([type(written[k]) for k in ("Enabled", "Port", "FPS", "Scale")] == [bool, int, int, float],
       "written types")
 defaults = plist(sys.argv[1] + "/defaults.plist")
 check(defaults == {"Enabled": False, "Port": 5900, "FPS": 20, "ViewOnly": False,
                    "AllowLAN": False, "Quality": "balanced",
-                   "HardwareVideo": True}, "default values")
+                   "HardwareVideo": True, "Network": "auto"}, "default values")
 check(type(defaults["Enabled"]) is bool, "default types")
 full = plist(sys.argv[1] + "/full.plist")
 check(full == dict(defaults, Scale=1) and type(full.get("Scale")) is int, "full size")

@@ -34,6 +34,10 @@
 "QUALITY_FAST" = "Veloce";
 "QUALITY_BALANCED" = "Media";
 "QUALITY_SHARP" = "Nitida";
+"NETWORK" = "Rete";
+"NETWORK_AUTO" = "Automatica";
+"NETWORK_FAST" = "Veloce (meno ritardo)";
+"NETWORK_SLOW" = "Lenta (più fluida)";
 "SIZE" = "Dimensione";
 "SIZE_AUTO" = "Automatica";
 "SIZE_FULL" = "Intera";

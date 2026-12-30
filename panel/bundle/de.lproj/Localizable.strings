@@ -34,6 +34,10 @@
 "QUALITY_FAST" = "Schnell";
 "QUALITY_BALANCED" = "Mittel";
 "QUALITY_SHARP" = "Scharf";
+"NETWORK" = "Netzwerk";
+"NETWORK_AUTO" = "Automatisch";
+"NETWORK_FAST" = "Schnell (wenig Verzögerung)";
+"NETWORK_SLOW" = "Langsam (flüssiger)";
 "SIZE" = "Bildgröße";
 "SIZE_AUTO" = "Automatisch";
 "SIZE_FULL" = "Voll";

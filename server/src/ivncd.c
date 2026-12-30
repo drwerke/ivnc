@@ -1233,7 +1233,7 @@ static int keytest(int argc, char **argv)
 static int usage(void)
 {
     fputs("usage: ivncd [--config FILE] [-p port] [-f fps] [-s 1|0.5] [--view-only] [--lan]\n"
-          "             [--passwd-file FILE]\n"
+          "             [--network auto|fast|slow] [--passwd-file FILE]\n"
           "       ivncd passwd [--stdin] [--passwd-file FILE]\n"
           "       ivncd keytest --method METHOD TEXT\n"
           "  listens on 127.0.0.1 only, unless --lan (or AllowLAN) is given\n"
@@ -1241,11 +1241,13 @@ static int usage(void)
           "  -f  captures per second, 1..30 (default 20; software encoding up to 20)\n"
           "  --no-status  do not write the state file of the settings panel\n"
           "  --h264  auto|off: the hardware encoder, for viewers that take H.264\n"
+          "  --network  auto|fast|slow: updates in flight, by the round trip (default),\n"
+          "      or for low latency, or for smoothness on slow links\n"
           "  -s  0.5 halves width and height (the default on screens with more pixels\n"
           "      than 1024x768)\n"
           "  --keyboard  " KEYBOARD_METHODS " (default " DEFAULT_KEYBOARD ")\n"
           "  --config  property list with Enabled, Port, FPS, Scale, ViewOnly, AllowLAN,\n"
-          "            Quality; the other options override it, SIGHUP or the panel's\n"
+          "            Quality, HardwareVideo, Network; the other options override it, SIGHUP or the panel's\n"
           "            notification reads it again\n", stderr);
     return 2;
 }
@@ -1274,6 +1276,8 @@ static struct settings load_settings(const struct settings *cli)
         set.fps = cli->fps;
     if (cli->half >= 0)
         set.half = cli->half;
+    if (cli->network >= 0)
+        set.network = cli->network;
     set.view_only |= cli->view_only;
     set.lan |= cli->lan;
     return set;
@@ -1301,6 +1305,7 @@ static int apply_reload(const struct settings *cli, const char *passwd_path, int
     if (next.quality != s.set.quality || next.fps != s.set.fps)
         close_video();                        /* a new bit rate or frame rate */
     s.set = next;
+    flow_set_network(s.set.network);
     s.interval = frame_interval();
     memcpy(s.password, password, sizeof s.password);
     memset(password, 0, sizeof password);
@@ -1314,7 +1319,7 @@ static int apply_reload(const struct settings *cli, const char *passwd_path, int
 
 int main(int argc, char **argv)
 {
-    struct settings cli = { .half = -1 };   /* what the command line sets */
+    struct settings cli = { .half = -1, .network = -1 };   /* what the command line sets */
     int set_password = 0, from_stdin = 0, status = 0, no_status = 0;
     const char *passwd_path = NULL;
     char default_path[1024];
@@ -1338,6 +1343,10 @@ int main(int argc, char **argv)
             i++;
         } else if (!strcmp(a, "--h264") && v && (!strcmp(v, "auto") || !strcmp(v, "off"))) {
             s.no_h264 = v[0] == 'o';
+            i++;
+        } else if (!strcmp(a, "--network") && v && (!strcmp(v, "auto") ||
+                   !strcmp(v, "fast") || !strcmp(v, "slow"))) {
+            cli.network = v[0] == 'a' ? FLOW_AUTO : v[0] == 'f' ? FLOW_FAST : FLOW_SLOW;
             i++;
         } else if (!strcmp(a, "--keyboard") && v) {
             s.keyboard = v;
@@ -1403,6 +1412,7 @@ int main(int argc, char **argv)
     rfbLog = quiet_log;
     rfbErr = quiet_log;
     flow_register();
+    flow_set_network(s.set.network);
 
     if (!cap_init(&s.dev_width, &s.dev_height)) {
         fputs("screen capture is not available\n", stderr);

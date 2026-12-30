@@ -5,6 +5,8 @@
 #ifndef IVNC_FLOW_H
 #define IVNC_FLOW_H
 
+#include "flow_window.h"
+
 #include <rfb/rfb.h>
 #include <rfb/rfbregion.h>
 
@@ -21,6 +23,8 @@ struct flow_stats {
 
 void flow_register(void);        /* once */
 void flow_reset(void);           /* for a new client, or none */
+/* the Network setting; applies at once, also to the current client */
+void flow_set_network(enum flow_network mode);
 void flow_forget(rfbClientPtr cl);   /* a client that is going away */
 
 /* Sends what is due: the announcements after SetEncodings and, while 'active',

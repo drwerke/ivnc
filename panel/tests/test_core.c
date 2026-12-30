@@ -32,7 +32,8 @@ static void prefs(void)
     struct ivnc_value none[IVNC_KEYS] = { { IVNC_ABSENT, 0, NULL } };
     struct ivnc_prefs p = ivnc_prefs_from_values(none);
     CHECK(!p.enabled && p.port == 5900 && p.fps == 20 && p.half == -1 && !p.view_only &&
-          !p.lan && p.quality == IVNC_BALANCED && p.hardware);
+          !p.lan && p.quality == IVNC_BALANCED && p.hardware &&
+          p.network == IVNC_NET_AUTO);
     CHECK(one(IVNC_K_ENABLED, IVNC_BOOL, 1, NULL).enabled);
     CHECK(!one(IVNC_K_ENABLED, IVNC_NUMBER, 1, NULL).enabled);
     CHECK(!one(IVNC_K_ALLOW_LAN, IVNC_STRING, 0, "YES").lan);
@@ -57,12 +58,16 @@ static void prefs(void)
     CHECK(one(IVNC_K_SCALE, IVNC_BOOL, 1, NULL).half == -1);
     CHECK(one(IVNC_K_QUALITY, IVNC_STRING, 0, "sharp").quality == IVNC_SHARP);
     CHECK(one(IVNC_K_QUALITY, IVNC_STRING, 0, "best").quality == IVNC_BALANCED);
+    CHECK(one(IVNC_K_NETWORK, IVNC_STRING, 0, "fast").network == IVNC_NET_FAST);
+    CHECK(one(IVNC_K_NETWORK, IVNC_STRING, 0, "slow").network == IVNC_NET_SLOW);
+    CHECK(one(IVNC_K_NETWORK, IVNC_STRING, 0, "best").network == IVNC_NET_AUTO);
+    CHECK(one(IVNC_K_NETWORK, IVNC_NUMBER, 2, NULL).network == IVNC_NET_AUTO);
 }
 
 static void files(void)
 {
     char buf[2048], small[4];
-    struct ivnc_prefs p = { 1, 6001, 30, 1, 1, 1, IVNC_FAST, 0 };
+    struct ivnc_prefs p = { 1, 6001, 30, 1, 1, 1, IVNC_FAST, 0, IVNC_NET_SLOW };
     size_t n = ivnc_prefs_xml(&p, buf, sizeof buf);
     CHECK(n > 0 && !ivnc_prefs_xml(&p, buf, 20));
     n = ivnc_prefs_xml(&p, buf, sizeof buf);

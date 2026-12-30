@@ -11,7 +11,7 @@ struct settings settings_defaults(void)
 {
     return (struct settings){ .port = DEFAULT_PORT, .fps = DEFAULT_FPS,
                               .quality = QUALITY_BALANCED, .half = -1,
-                              .hardware = 1 };
+                              .hardware = 1, .network = FLOW_AUTO };
 }
 
 int half_size(const struct settings *s, int width, int height)
@@ -35,10 +35,10 @@ static int yes(struct cfg_value v)
 
 void settings_from_file(struct settings *s, const char *path)
 {
-    enum { ENABLED, PORT, FPS, SCALE, VIEW_ONLY, ALLOW_LAN, QUALITY, HARDWARE, KEYS };
+    enum { ENABLED, PORT, FPS, SCALE, VIEW_ONLY, ALLOW_LAN, QUALITY, HARDWARE, NETWORK, KEYS };
     static const char *const keys[KEYS] = {
         "Enabled", "Port", "FPS", "Scale", "ViewOnly", "AllowLAN", "Quality",
-        "HardwareVideo"
+        "HardwareVideo", "Network"
     };
     struct cfg_value v[KEYS];
     int ok = config_read(path, keys, KEYS, v);
@@ -52,7 +52,8 @@ void settings_from_file(struct settings *s, const char *path)
     }
     static const char *const expected[KEYS] = {
         "a boolean", "1..65535", "1..30", "1 or 0.5", "a boolean", "a boolean",
-        "fast, balanced or sharp", "a boolean"
+        "fast, balanced or sharp", "a boolean",
+        "auto, fast or slow"
     };
     int bad[KEYS] = { 0 };
     int quality = 0;
@@ -60,6 +61,11 @@ void settings_from_file(struct settings *s, const char *path)
         quality = !strcmp(v[QUALITY].string, "fast") ? QUALITY_FAST :
                   !strcmp(v[QUALITY].string, "balanced") ? QUALITY_BALANCED :
                   !strcmp(v[QUALITY].string, "sharp") ? QUALITY_SHARP : 0;
+    int network = -1;
+    if (v[NETWORK].kind == CFG_STRING)
+        network = !strcmp(v[NETWORK].string, "auto") ? FLOW_AUTO :
+                  !strcmp(v[NETWORK].string, "fast") ? FLOW_FAST :
+                  !strcmp(v[NETWORK].string, "slow") ? FLOW_SLOW : -1;
     for (int i = 0; i < KEYS; i++) {
         if (v[i].kind == CFG_ABSENT)
             continue;
@@ -69,6 +75,8 @@ void settings_from_file(struct settings *s, const char *path)
             bad[i] = v[i].kind != CFG_NUMBER || (v[i].number != 1 && v[i].number != 0.5);
         else if (i == QUALITY)
             bad[i] = !quality;
+        else if (i == NETWORK)
+            bad[i] = network < 0;
         else
             bad[i] = whole(v[i], 1, i == PORT ? 65535 : MAX_FPS, 0) == 0;
         if (bad[i])
@@ -87,4 +95,5 @@ void settings_from_file(struct settings *s, const char *path)
     s->hardware = v[HARDWARE].kind == CFG_ABSENT || yes(v[HARDWARE]);
     if (quality)
         s->quality = quality;
+    s->network = network < 0 ? FLOW_AUTO : network;
 }

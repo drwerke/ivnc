@@ -34,6 +34,10 @@
 "QUALITY_FAST" = "Rápida";
 "QUALITY_BALANCED" = "Media";
 "QUALITY_SHARP" = "Nítida";
+"NETWORK" = "Red";
+"NETWORK_AUTO" = "Automática";
+"NETWORK_FAST" = "Rápida (menos retardo)";
+"NETWORK_SLOW" = "Lenta (más fluida)";
 "SIZE" = "Tamaño";
 "SIZE_AUTO" = "Automático";
 "SIZE_FULL" = "Completo";

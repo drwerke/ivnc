@@ -4,6 +4,8 @@
 #ifndef IVNC_SETTINGS_H
 #define IVNC_SETTINGS_H
 
+#include "flow_window.h"
+
 /* software encoding is held to MAX_SOFTWARE_FPS */
 enum { DEFAULT_PORT = 5900, DEFAULT_FPS = 20, MAX_FPS = 30, MAX_SOFTWARE_FPS = 20 };
 
@@ -19,6 +21,7 @@ struct settings {
     int lan;         /* AllowLAN */
     int quality;     /* Quality: "fast", "balanced" or "sharp" */
     int hardware;    /* HardwareVideo: H.264 by the hardware encoder */
+    int network;     /* Network: enum flow_network; -1 if not given (command line) */
 };
 
 struct settings settings_defaults(void);

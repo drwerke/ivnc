@@ -17,10 +17,11 @@
 
 const char *const ivnc_key_names[IVNC_KEYS] = {
     "Enabled", "Port", "FPS", "Scale", "ViewOnly", "AllowLAN", "Quality",
-    "HardwareVideo"
+    "HardwareVideo", "Network"
 };
 
 static const char *const quality_names[] = { "fast", "balanced", "sharp" };
+static const char *const network_names[] = { "auto", "fast", "slow" };
 
 /* ---- preferences ---- */
 
@@ -64,12 +65,21 @@ struct ivnc_prefs ivnc_prefs_from_values(const struct ivnc_value v[IVNC_KEYS])
         for (int i = 0; i < 3; i++)
             if (!strcmp(v[IVNC_K_QUALITY].string, quality_names[i]))
                 p.quality = (enum ivnc_quality)i;
+    if (v[IVNC_K_NETWORK].kind == IVNC_STRING && v[IVNC_K_NETWORK].string)
+        for (int i = 0; i < 3; i++)
+            if (!strcmp(v[IVNC_K_NETWORK].string, network_names[i]))
+                p.network = (enum ivnc_network)i;
     return p;
 }
 
 const char *ivnc_quality_name(enum ivnc_quality q)
 {
     return quality_names[q >= IVNC_FAST && q <= IVNC_SHARP ? q : IVNC_BALANCED];
+}
+
+const char *ivnc_network_name(enum ivnc_network n)
+{
+    return network_names[n >= IVNC_NET_AUTO && n <= IVNC_NET_SLOW ? n : IVNC_NET_AUTO];
 }
 
 size_t ivnc_prefs_xml(const struct ivnc_prefs *p, char *out, size_t size)
@@ -88,11 +98,13 @@ size_t ivnc_prefs_xml(const struct ivnc_prefs *p, char *out, size_t size)
         "\t<key>AllowLAN</key>\n\t%s\n"
         "\t<key>Quality</key>\n\t<string>%s</string>\n"
         "\t<key>HardwareVideo</key>\n\t%s\n"
+        "\t<key>Network</key>\n\t<string>%s</string>\n"
         "</dict>\n</plist>\n",
         B(p->enabled), p->port, p->fps,
         p->half < 0 ? "" : p->half ? "\t<key>Scale</key>\n\t<real>0.5</real>\n"
                                    : "\t<key>Scale</key>\n\t<integer>1</integer>\n",
-        B(p->view_only), B(p->lan), ivnc_quality_name(p->quality), B(p->hardware));
+        B(p->view_only), B(p->lan), ivnc_quality_name(p->quality), B(p->hardware),
+        ivnc_network_name(p->network));
 #undef B
     return n > 0 && (size_t)n < size ? (size_t)n : 0;
 }

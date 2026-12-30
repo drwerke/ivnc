@@ -282,6 +282,14 @@ static void status_changed(CFNotificationCenterRef center, void *observer, CFStr
                 titles:@[IVNCString(@"QUALITY_FAST"), IVNCString(@"QUALITY_BALANCED"),
                          IVNCString(@"QUALITY_SHARP")]];
     [rows addObject:quality];
+    PSSpecifier *network = [PSSpecifier preferenceSpecifierNamed:IVNCString(@"NETWORK") target:self
+        set:@selector(setValue:specifier:) get:@selector(value:)
+        detail:[PSListItemsController class] cell:PSLinkListCell edit:Nil];
+    [network setProperty:@"network" forKey:@"id"];
+    [network setValues:@[@"auto", @"fast", @"slow"]
+                titles:@[IVNCString(@"NETWORK_AUTO"), IVNCString(@"NETWORK_FAST"),
+                         IVNCString(@"NETWORK_SLOW")]];
+    [rows addObject:network];
 
     [rows addObject:[self group:nil footer:IVNCString(@"HARDWARE_HINT")]];
     [rows addObject:[self row:@"hardware" title:IVNCString(@"HARDWARE_VIDEO") cell:PSSwitchCell
@@ -383,6 +391,8 @@ static void status_changed(CFNotificationCenterRef center, void *observer, CFStr
     }
     if ([key isEqualToString:@"quality"])
         return @(ivnc_quality_name(prefs.quality));
+    if ([key isEqualToString:@"network"])
+        return @(ivnc_network_name(prefs.network));
     if ([key isEqualToString:@"size"])
         return prefs.half < 0 ? @0 : prefs.half ? @0.5 : @1;
     if ([key isEqualToString:@"fps"])
@@ -414,6 +424,10 @@ static void status_changed(CFNotificationCenterRef center, void *observer, CFStr
         for (int q = IVNC_FAST; q <= IVNC_SHARP; q++)
             if ([value isEqualToString:@(ivnc_quality_name((enum ivnc_quality)q))])
                 prefs.quality = (enum ivnc_quality)q;
+    } else if ([key isEqualToString:@"network"] && [value isKindOfClass:[NSString class]]) {
+        for (int n = IVNC_NET_AUTO; n <= IVNC_NET_SLOW; n++)
+            if ([value isEqualToString:@(ivnc_network_name((enum ivnc_network)n))])
+                prefs.network = (enum ivnc_network)n;
     } else if (![value isKindOfClass:[NSNumber class]]) {
         return;
     } else if ([key isEqualToString:@"size"]) {
